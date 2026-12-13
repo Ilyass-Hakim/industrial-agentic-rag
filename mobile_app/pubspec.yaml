@@ -1,5 +1,5 @@
-name: emsi_chatbot
-description: "Mobile client for EMSI ChatBot, an AI assistant built on agentic multimodal RAG."
+name: smartplant
+description: "SmartPlant: two industrial AI assistants, SafeDoc for workplace safety and MaintiDoc for equipment maintenance."
 publish_to: "none"
 
 version: 1.0.0+1
@@ -14,13 +14,73 @@ dependencies:
   http: ^1.6.0
   flutter_markdown_plus: ^1.0.12
   image_picker: ^1.2.4
+  shared_preferences: ^2.5.6
+  supabase_flutter: ^2.18.3
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+  flutter_native_splash: ^2.4.8
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/images/
+
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/Barlow-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Barlow-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Barlow-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Barlow-Bold.ttf
+          weight: 700
+    - family: BarlowCondensed
+      fonts:
+        - asset: assets/fonts/BarlowCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/BarlowCondensed-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
+          weight: 800
+    - family: JetBrainsMono
+      fonts:
+        - asset: assets/fonts/JetBrainsMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/JetBrainsMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/JetBrainsMono-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  image_path: "assets/branding/app_icon.png"
+  android: true
+  adaptive_icon_background: "#FFC400"
+  adaptive_icon_foreground: "assets/branding/app_icon_foreground.png"
+  ios: true
+  remove_alpha_ios: true
+  web:
+    generate: true
+    background_color: "#FFFFFF"
+    theme_color: "#000000"
+  windows:
+    generate: true
+    icon_size: 256
+  macos:
+    generate: true
+
+flutter_native_splash:
+  color: "#FFFFFF"
+  image: assets/branding/splash_logo.png
+  color_dark: "#000000"
+  image_dark: assets/branding/splash_logo_dark.png
+  android_12:
+    color: "#FFFFFF"
+    image: assets/branding/splash_android12.png
+    color_dark: "#000000"
+    image_dark: assets/branding/splash_android12_dark.png
+  web: true

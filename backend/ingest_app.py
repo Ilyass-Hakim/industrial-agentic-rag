@@ -12,7 +12,6 @@ st.title("EMSI ChatBot - Ingestion")
 client = QdrantClient(url=config.QDRANT_URL)
 config.DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-# 1. Documents ------------------------------------------------------------------
 st.header("1. Documents")
 uploaded = st.file_uploader("Add PDF documents", type="pdf", accept_multiple_files=True)
 for file in uploaded or []:
@@ -27,7 +26,6 @@ if pdfs:
 else:
     st.info("No document yet.")
 
-# 2. Vector index ---------------------------------------------------------------
 st.header("2. Vector index")
 if st.button("Rebuild the index", type="primary", disabled=not pdfs):
     with st.status("Rebuilding the index...", expanded=True) as status:
@@ -39,13 +37,12 @@ if client.collection_exists(config.COLLECTION):
 else:
     st.info("The index has not been built yet.")
 
-# 3. Search test ----------------------------------------------------------------
 st.header("3. Search test")
 question = st.text_input("Question", placeholder="Quelles filières propose l'EMSI ?")
 if question:
-    for hit in search(question, k=config.TOP_K):
+    for hit in search(question):
         with st.container(border=True):
-            st.caption(f"Page {hit['page']} - {hit['type']} - score {hit['score']:.3f}")
+            st.caption(f"Page {hit['page']} - {hit['type']} - relevance {hit['score']:.3f}")
             if hit["type"] == "image":
                 st.image(str(config.IMAGES_DIR / hit["image"]), width=240)
-            st.write(hit["content"])
+            st.text(hit["content"])

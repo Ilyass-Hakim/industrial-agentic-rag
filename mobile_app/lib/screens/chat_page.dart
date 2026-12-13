@@ -1,61 +1,95 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
+import '../data/assistants.dart';
+import '../navigation.dart';
 import '../services/chat_api.dart';
+import '../services/chat_history.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+import '../widgets/retrieval_steps.dart';
+import 'history_page.dart';
 
-/// One message of the conversation.
-class ChatMessage {
-  const ChatMessage({
-    required this.text,
-    required this.fromUser,
-    this.photo,
-    this.sources = const [],
+/// A conversation with one assistant. Shown as its section of the sidebar,
+/// or opened on its own from the history or the home screen.
+class ChatPage extends StatefulWidget {
+  const ChatPage({
+    super.key,
+    required this.assistant,
+    this.conversationId,
+    this.initialQuestion,
+    this.embedded = false,
   });
 
-  final String text;
-  final bool fromUser;
-  final Uint8List? photo;
-  final List<ChatSource> sources;
-}
+  final Assistant assistant;
 
-class ChatPage extends StatefulWidget {
-  const ChatPage({super.key});
+  /// Reopens a saved conversation.
+  final String? conversationId;
+
+  /// Starts a new conversation with this question.
+  final String? initialQuestion;
+
+  /// True inside the sidebar layout, where there is no back button.
+  final bool embedded;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
 }
 
 class _ChatPageState extends State<ChatPage> {
-  static const _suggestions = [
-    "Quelles filières propose l'EMSI ?",
-    "Depuis quand existe l'EMSI ?",
-    'Montre-moi les laboratoires',
-  ];
-
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  final _messages = <ChatMessage>[];
+  late Conversation _conversation;
+  final _speech = SpeechToText();
   XFile? _photo;
   Uint8List? _photoBytes;
   bool _waiting = false;
+  bool _listening = false;
+  String _textBeforeListening = '';
+
+  List<ChatMessage> get _messages => _conversation.messages;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.conversationId;
+    _conversation = (id == null ? null : chatHistory.find(id)) ?? chatHistory.create(widget.assistant);
+    final question = widget.initialQuestion;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (question != null) {
+        _send(question);
+      } else {
+        _scrollToBottom();
+      }
+    });
+  }
 
   @override
   void dispose() {
+    if (_listening) _speech.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  void _newConversation() {
+    if (_waiting) return;
+    setState(() {
+      _conversation = chatHistory.create(widget.assistant);
+      _input.clear();
+      _photo = null;
+      _photoBytes = null;
+    });
+  }
+
   Future<void> _pickPhoto() async {
-    final photo = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1280,
-    );
+    final photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1280);
     if (photo == null) return;
     final bytes = await photo.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _photo = photo;
       _photoBytes = bytes;
@@ -70,35 +104,100 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _send([String? text]) async {
     final question = (text ?? _input.text).trim();
     if (question.isEmpty || _waiting) return;
+    if (_listening) _speech.stop();
+    final conversation = _conversation;
     final photo = _photo;
+    final photoBytes = _photoBytes;
+    final userMessage = ChatMessage(text: question, fromUser: true, photo: photoBytes);
 
     setState(() {
-      _messages.add(ChatMessage(text: question, fromUser: true, photo: _photoBytes));
+      conversation.messages.add(userMessage);
       _input.clear();
       _photo = null;
       _photoBytes = null;
       _waiting = true;
+      _listening = false;
     });
     _scrollToBottom();
 
-    ChatMessage reply;
     try {
-      final answer = await ChatApi.ask(question, photo: photo);
-      reply = ChatMessage(text: answer.answer, fromUser: false, sources: answer.sources);
+      final reply = await ChatApi.ask(question, assistant: conversation.assistant, photo: photo);
+      conversation.messages.add(ChatMessage(text: reply.answer, fromUser: false, sources: reply.sources));
+      await chatHistory.save(conversation);
+      if (!mounted) return;
+      setState(() => _waiting = false);
+      _scrollToBottom();
     } catch (error) {
       debugPrint('Chat request failed: $error');
-      reply = const ChatMessage(
-        text: "Désolé, je n'arrive pas à joindre le serveur. "
-            "Vérifiez que l'API est lancée, puis réessayez.",
-        fromUser: false,
+      if (!mounted) return;
+      setState(() {
+        conversation.messages.remove(userMessage);
+        _input.text = question;
+        _photo = photo;
+        _photoBytes = photoBytes;
+        _waiting = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Le serveur ne répond pas. Vérifiez qu'il est lancé, "
+            'et son adresse dans Paramètres.',
+          ),
+        ),
       );
     }
+  }
+
+  void _onSpeechStatus(String status) {
+    final stopped = status == SpeechToText.doneStatus || status == SpeechToText.notListeningStatus;
+    if (stopped && mounted) setState(() => _listening = false);
+  }
+
+  void _onSpeechError(Object error) {
+    if (mounted) setState(() => _listening = false);
+  }
+
+  /// Starts or stops dictation: the spoken words are written in the question field.
+  Future<void> _toggleListening() async {
+    if (_listening) {
+      await _speech.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final available = await _speech.initialize(onStatus: _onSpeechStatus, onError: _onSpeechError);
+    _speech
+      ..statusListener = _onSpeechStatus
+      ..errorListener = _onSpeechError;
     if (!mounted) return;
-    setState(() {
-      _messages.add(reply);
-      _waiting = false;
-    });
-    _scrollToBottom();
+    if (!available) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text("La dictée n'est pas disponible. Autorisez l'accès au micro, puis réessayez."),
+      ));
+      return;
+    }
+    _textBeforeListening = _input.text.trim();
+    setState(() => _listening = true);
+    try {
+      await _speech.listen(
+        onResult: (result) {
+          if (!mounted) return;
+          final text = [_textBeforeListening, result.recognizedWords].where((part) => part.isNotEmpty).join(' ');
+          _input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+        },
+        listenOptions: SpeechListenOptions(
+          localeId: kIsWeb ? 'fr-FR' : 'fr_FR',
+          listenMode: ListenMode.dictation,
+          partialResults: true,
+          cancelOnError: true,
+          pauseFor: const Duration(seconds: 3),
+          listenFor: const Duration(seconds: 60),
+        ),
+      );
+    } catch (error) {
+      debugPrint('Dictation failed: $error');
+      if (mounted) setState(() => _listening = false);
+    }
   }
 
   void _scrollToBottom() {
@@ -116,167 +215,245 @@ class _ChatPageState extends State<ChatPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('EMSI ChatBot'),
-        centerTitle: true,
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _header(),
+            Expanded(child: _messages.isEmpty ? _welcome() : _conversationView()),
+            if (_photoBytes != null) _photoPreview(),
+            _composer(),
+          ],
+        ),
       ),
-      body: Column(
+    );
+  }
+
+  Widget _header() {
+    final assistant = _conversation.assistant;
+    return Container(
+      padding: EdgeInsets.fromLTRB(widget.embedded ? 18 : 4, 10, 8, 12),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.colors.line))),
+      child: Row(
         children: [
-          Expanded(child: _messages.isEmpty ? _welcome() : _conversation()),
-          if (_photoBytes != null) _photoPreview(),
-          _inputBar(),
+          if (!widget.embedded)
+            IconButton(
+              tooltip: 'Retour',
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+          AssistantSign(assistant, size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(assistant.title, style: condensed(22, weight: FontWeight.w800)),
+                const SizedBox(height: 2),
+                Text(
+                  assistant.role,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: context.colors.muted),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Historique',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: () => openPage(context, const HistoryPage()),
+          ),
+          IconButton(
+            tooltip: 'Nouvelle conversation',
+            icon: const Icon(Icons.add_comment_outlined),
+            onPressed: _messages.isEmpty ? null : _newConversation,
+          ),
         ],
       ),
     );
   }
 
-  /// Shown before the first question: what the bot does and a few examples.
+  /// Shown before the first question: what the assistant does and a few examples.
   Widget _welcome() {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset('assets/images/logo.png', height: 96),
-            const SizedBox(height: 16),
-            const Text(
-              "Posez-moi une question sur l'EMSI",
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Je réponds à partir de la brochure officielle et je cite mes sources.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black54),
-            ),
-            const SizedBox(height: 24),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                for (final suggestion in _suggestions)
-                  ActionChip(label: Text(suggestion), onPressed: () => _send(suggestion)),
-              ],
-            ),
-          ],
+    final c = context.colors;
+    final assistant = _conversation.assistant;
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: (constraints.maxHeight - 30).clamp(0.0, double.infinity)),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AssistantSign(assistant, size: 64),
+              const SizedBox(height: 20),
+              Text(assistant.welcome, style: display(40)),
+              const SizedBox(height: 12),
+              Text(assistant.intro, style: TextStyle(fontSize: 15.5, color: c.textSoft, height: 1.45)),
+              const SizedBox(height: 22),
+              for (final question in assistant.questions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Panel(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    onTap: () => _send(question),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(question, style: const TextStyle(fontSize: 15))),
+                        Icon(Icons.arrow_forward_rounded, size: 20, color: c.text),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _conversation() {
+  Widget _conversationView() {
+    final c = context.colors;
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
       itemCount: _messages.length + (_waiting ? 1 : 0),
-      itemBuilder: (context, index) =>
-          index == _messages.length ? _typingBubble() : _bubble(_messages[index]),
+      itemBuilder: (context, index) {
+        if (index == _messages.length) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+              decoration: BoxDecoration(border: Border.all(color: c.edge, width: 2)),
+              child: const RetrievalSteps(running: true),
+            ),
+          );
+        }
+        final message = _messages[index];
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: message.fromUser ? _question(message) : _answer(message),
+        );
+      },
     );
   }
 
-  Widget _typingBubble() {
+  Widget _question(ChatMessage message) {
     return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-            SizedBox(width: 12),
-            Text('EMSI ChatBot réfléchit...'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _bubble(ChatMessage message) {
-    final pages = {for (final source in message.sources) source.page}.toList()..sort();
-    // Pictures are shown only when they rank among the 3 best sources
-    final pictures = message.sources.take(3).where((source) => source.imageUrl != null);
-
-    return Align(
-      alignment: message.fromUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.all(12),
-        constraints: const BoxConstraints(maxWidth: 360),
-        decoration: BoxDecoration(
-          color: message.fromUser ? Colors.teal : Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(16),
-        ),
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.8),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             if (message.photo != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.memory(message.photo!, height: 140),
-                ),
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Image.memory(message.photo!, height: 140),
+              )
+            else if (message.hasPhoto)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Tag('Photo jointe'),
               ),
-            if (message.fromUser)
-              Text(message.text, style: const TextStyle(color: Colors.white))
-            else
-              MarkdownBody(data: message.text),
-            for (final picture in pictures)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: Image.network(ChatApi.imageUrl(picture.imageUrl!), height: 140),
-                ),
-              ),
-            if (pages.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              const Text('Sources :', style: TextStyle(fontSize: 12, color: Colors.black54)),
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final page in pages)
-                    Chip(
-                      label: Text('p. $page'),
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                ],
-              ),
-            ],
+            _UserBubble(message.text),
           ],
         ),
       ),
     );
   }
 
-  /// The photo the user is about to send, with a button to remove it.
+  Widget _answer(ChatMessage message) {
+    final citations = {for (final source in message.sources) source.label}.toList();
+    final pictures = message.sources.take(3).where((source) => source.imageUrl != null).toList();
+    final theme = Theme.of(context);
+    final c = context.colors;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            AssistantSign(_conversation.assistant, size: 20),
+            const SizedBox(width: 8),
+            Text(
+              citations.isEmpty
+                  ? 'Réponse'
+                  : 'Réponse, ${citations.length} source${citations.length > 1 ? 's' : ''} citée${citations.length > 1 ? 's' : ''}',
+              style: TextStyle(fontSize: 12.5, color: c.muted),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        MarkdownBody(
+          data: message.text,
+          styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+            p: TextStyle(fontSize: 15.5, height: 1.5, color: c.text),
+            listBullet: TextStyle(fontSize: 15.5, color: c.text),
+            strong: TextStyle(fontWeight: FontWeight.w700, color: c.text),
+            a: TextStyle(color: c.text, decoration: TextDecoration.underline),
+          ),
+        ),
+        for (final picture in pictures)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ClipRect(
+              child: Stack(
+                children: [
+                  Image.network(
+                    ChatApi.imageUrl(picture.imageUrl!),
+                    height: 170,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                  ),
+                  Positioned(
+                    left: 8,
+                    bottom: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      color: AppPalette.yellow,
+                      child: Text(
+                        picture.label,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppPalette.onYellow),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        if (citations.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final citation in citations) Tag(citation, highlight: true)],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// The photo about to be sent, with a button to remove it.
   Widget _photoPreview() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      padding: const EdgeInsets.fromLTRB(18, 8, 8, 0),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.memory(_photoBytes!, width: 56, height: 56, fit: BoxFit.cover),
+          Image.memory(_photoBytes!, width: 52, height: 52, fit: BoxFit.cover),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _photo?.name ?? '',
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: context.colors.muted),
+            ),
           ),
-          const SizedBox(width: 8),
-          Expanded(child: Text(_photo?.name ?? '', overflow: TextOverflow.ellipsis)),
           IconButton(
             tooltip: 'Retirer la photo',
-            icon: const Icon(Icons.close),
+            icon: const Icon(Icons.close_rounded),
             onPressed: _removePhoto,
           ),
         ],
@@ -284,38 +461,104 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  Widget _inputBar() {
+  Widget _composer() {
+    final c = context.colors;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            IconButton(
-              tooltip: 'Joindre une photo',
-              icon: const Icon(Icons.add_photo_alternate_outlined),
-              onPressed: _waiting ? null : _pickPhoto,
-            ),
             Expanded(
-              child: TextField(
-                controller: _input,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(
-                  hintText: "Votre question sur l'EMSI...",
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(24)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                decoration: BoxDecoration(
+                  color: _listening ? c.surface : c.background,
+                  border: Border.all(color: _listening ? c.edge : c.lineStrong, width: _listening ? 2.5 : 1.5),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    IconButton(
+                      tooltip: 'Joindre une photo',
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      color: c.muted,
+                      onPressed: _waiting ? null : _pickPhoto,
+                    ),
+                    Expanded(
+                      child: TextField(
+                        controller: _input,
+                        minLines: 1,
+                        maxLines: 4,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _send(),
+                        decoration: InputDecoration(
+                          hintText: _listening ? 'Je vous écoute…' : 'Votre question',
+                          filled: false,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.fromLTRB(0, 14, 4, 14),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: _listening ? 'Arrêter la dictée' : 'Dicter la question',
+                      icon: Icon(_listening ? Icons.mic_rounded : Icons.mic_none_rounded),
+                      color: _listening ? c.text : c.muted,
+                      onPressed: _waiting ? null : _toggleListening,
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(width: 4),
-            IconButton.filled(
-              tooltip: 'Envoyer',
-              icon: const Icon(Icons.send),
-              style: IconButton.styleFrom(backgroundColor: Colors.teal),
-              onPressed: _waiting ? null : () => _send(),
-            ),
+            const SizedBox(width: 10),
+            _SendButton(onPressed: _waiting ? null : () => _send()),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A question bubble, aligned on the right.
+class _UserBubble extends StatelessWidget {
+  const _UserBubble(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      color: AppPalette.yellow,
+      child: Text(text, style: const TextStyle(fontSize: 15, height: 1.4, color: AppPalette.onYellow)),
+    );
+  }
+}
+
+class _SendButton extends StatelessWidget {
+  const _SendButton({this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  static const _size = 50.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: 'Envoyer',
+      child: Material(
+        color: onPressed == null ? c.ink.withValues(alpha: 0.4) : c.ink,
+        child: InkWell(
+          onTap: onPressed,
+          child: SizedBox(
+            width: _size,
+            height: _size,
+            child: Icon(Icons.arrow_upward_rounded, color: c.onInk, size: _size * 0.52),
+          ),
         ),
       ),
     );

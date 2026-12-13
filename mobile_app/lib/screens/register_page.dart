@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../services/auth_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common.dart';
+import 'login_page.dart';
+
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
 
@@ -8,169 +13,117 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
-  final _formKey = GlobalKey<FormState>(); // Key for form validation
-  bool _passwordVisible = false; // State variable to toggle password visibility
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmation = TextEditingController();
+  bool _showPassword = false;
+  bool _loading = false;
+  String? _error;
 
-  String? _validateEmail(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your email';
-    }
-    final emailPattern = r'^[^@]+@[^@]+\.[^@]+';
-    final regex = RegExp(emailPattern);
-    if (!regex.hasMatch(value)) {
-      return 'Enter a valid email address';
-    }
-    return null;
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _confirmation.dispose();
+    super.dispose();
   }
 
-  String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please enter your password';
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final error = await authService.register(
+      name: _name.text,
+      email: _email.text,
+      password: _password.text,
+    );
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+      return;
     }
-    if (value.length < 6) {
-      return 'Password must be at least 6 characters long';
-    }
-    return null;
-  }
-
-  String? _validateConfirmPassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Please confirm your password';
-    }
-    if (value != _passwordController.text) {
-      return 'Passwords do not match';
-    }
-    return null;
+    setState(() {
+      _loading = false;
+      _error = error;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Register'),
-        centerTitle: true,
-        backgroundColor: Colors.teal,
-        elevation: 0,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0),
-        child: Form(
-          key: _formKey, // Associating the form with the key
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Logo at the top
-              Center(
-                child: Image.asset(
-                  'assets/images/logo.png', // Path to your logo
-                  height: 100, // Set height as per your logo
+      body: Form(
+        key: _formKey,
+        child: AuthLayout(
+          stageHeight: 170,
+          onBack: () => Navigator.pop(context),
+          title: 'Créer un compte',
+          subtitle: 'Un compte pour garder vos conversations et valider les démarches.',
+          children: [
+            if (_error != null) FormError(_error!),
+            TextFormField(
+              controller: _name,
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.name],
+              textInputAction: TextInputAction.next,
+              decoration: fieldDecoration('Nom complet', Icons.person_outline),
+              validator: (value) =>
+                  value == null || value.trim().length < 2 ? 'Saisissez votre nom' : null,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              textInputAction: TextInputAction.next,
+              decoration: fieldDecoration('Adresse e-mail', Icons.mail_outline),
+              validator: validateEmail,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _password,
+              obscureText: !_showPassword,
+              autofillHints: const [AutofillHints.newPassword],
+              textInputAction: TextInputAction.next,
+              decoration: fieldDecoration(
+                'Mot de passe',
+                Icons.lock_outline,
+                suffix: IconButton(
+                  tooltip: _showPassword ? 'Masquer' : 'Afficher',
+                  icon: Icon(_showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                  onPressed: () => setState(() => _showPassword = !_showPassword),
                 ),
               ),
-              const SizedBox(height: 20),
-
-              const SizedBox(height: 30),
-              TextFormField(
-                controller: _emailController,
-                decoration: InputDecoration(
-                  labelText: 'Email',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  prefixIcon: const Icon(Icons.email),
+              validator: validatePassword,
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _confirmation,
+              obscureText: !_showPassword,
+              onFieldSubmitted: (_) => _submit(),
+              decoration: fieldDecoration('Confirmer le mot de passe', Icons.lock_outline),
+              validator: (value) =>
+                  value != _password.text ? 'Les mots de passe ne correspondent pas' : null,
+            ),
+            const SizedBox(height: 22),
+            AccentButton(label: 'Créer mon compte', loading: _loading, onPressed: _submit),
+            const SizedBox(height: 10),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Déjà un compte ?', style: TextStyle(color: context.colors.muted)),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Se connecter'),
                 ),
-                keyboardType: TextInputType.emailAddress,
-                validator: _validateEmail, // Email validation logic
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _passwordController,
-                obscureText: !_passwordVisible, // Toggle visibility
-                decoration: InputDecoration(
-                  labelText: 'Password',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  prefixIcon: const Icon(Icons.lock),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _passwordVisible
-                          ? Icons.visibility
-                          : Icons.visibility_off,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _passwordVisible = !_passwordVisible; // Toggle state
-                      });
-                    },
-                  ),
-                ),
-                validator: _validatePassword, // Password validation logic
-              ),
-              const SizedBox(height: 20),
-              TextFormField(
-                controller: _confirmPasswordController,
-                obscureText: !_passwordVisible, // Toggle visibility
-                decoration: InputDecoration(
-                  labelText: 'Confirm Password',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  prefixIcon: const Icon(Icons.lock),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _passwordVisible
-                          ? Icons.visibility
-                          : Icons.visibility_off,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _passwordVisible = !_passwordVisible; // Toggle state
-                      });
-                    },
-                  ),
-                ),
-                validator: _validateConfirmPassword, // Password confirmation logic
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () {
-                  if (_formKey.currentState!.validate()) {
-                    // If the form is valid, execute the registration logic
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Processing Registration')),
-                    );
-                    Navigator.pushNamed(context, "/login");
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  backgroundColor: Colors.teal,
-                ),
-                child: const Text(
-                  'Register',
-                  style: TextStyle(fontSize: 18),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: () {
-                  // Navigate to the Login page
-                  Navigator.pushNamed(context, "/login");
-                },
-                child: const Text(
-                  'Already have an account? Login here',
-                  style: TextStyle(color: Colors.teal),
-                ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
       ),
     );

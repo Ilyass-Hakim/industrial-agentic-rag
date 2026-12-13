@@ -15,16 +15,22 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import config
-from embeddings import clip_text_model, text_model
+from embeddings import clip_text_model, reranker, text_model
 from retriever import search
 
-SYSTEM_PROMPT = """Tu es EMSI ChatBot, l'assistant officiel de l'EMSI \
-(École Marocaine des Sciences de l'Ingénieur).
-Réponds uniquement à partir des extraits de la brochure fournis dans le CONTEXTE.
-Indique la page de chaque information, par exemple : (page 5).
-Si la réponse ne se trouve pas dans le contexte, dis simplement que tu ne disposes pas \
-de cette information.
-Réponds dans la langue de la question, de façon claire et concise."""
+SYSTEM_PROMPT = """Tu es EMSI ChatBot, l'assistant de l'EMSI (École Marocaine des Sciences \
+de l'Ingénieur). Tu réponds aux étudiants et aux futurs candidats avec les extraits de la \
+brochure officielle donnés dans le CONTEXTE.
+
+Règles :
+- Utilise uniquement les informations du CONTEXTE. N'invente aucun chiffre, nom, date ni adresse.
+- Après chaque information, indique sa page entre parenthèses, par exemple (page 5).
+- Quand la question demande une liste (filières, options, débouchés, laboratoires, campus...), \
+donne tous les éléments présents dans le CONTEXTE, sous forme de liste à puces.
+- Si le CONTEXTE ne contient pas la réponse, dis que cette information ne figure pas dans la \
+brochure et conseille de contacter l'EMSI.
+- Si une image est jointe, sers-t'en seulement si elle aide à répondre.
+- Réponds dans la langue de la question, directement, sans phrase d'introduction."""
 
 
 class Source(BaseModel):
@@ -40,14 +46,14 @@ class ChatResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # Load the embedding models at startup so the first question is not slow
     text_model()
+    reranker()
     clip_text_model()
     yield
 
 
-app = FastAPI(title="EMSI ChatBot API", version="1.0.0", lifespan=lifespan)
-app.add_middleware(  # allow the Flutter web app (another origin) to call the API
+app = FastAPI(title="EMSI ChatBot API", version="2.0.0", lifespan=lifespan)
+app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
 config.IMAGES_DIR.mkdir(parents=True, exist_ok=True)
@@ -55,11 +61,8 @@ app.mount("/images", StaticFiles(directory=config.IMAGES_DIR), name="images")
 
 
 def build_context(hits: list[dict]) -> str:
-    """Format the retrieved records as numbered excerpts for the prompt."""
-    return "\n\n".join(
-        f"[{i}] (page {hit['page']}, {hit['type']}) {hit['content']}"
-        for i, hit in enumerate(hits, start=1)
-    )
+    """The retrieved passages as numbered excerpts, each starting with its page."""
+    return "\n\n".join(f"[{i}] {hit['content']}" for i, hit in enumerate(hits, start=1))
 
 
 @app.get("/health")
@@ -69,28 +72,25 @@ def health() -> dict:
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(question: str = Form(...), photo: UploadFile | None = File(None)) -> ChatResponse:
-    # 1. Retrieve the most relevant excerpts
     photo_bytes = photo.file.read() if photo else None
-    hits = search(question, k=config.TOP_K, photo=photo_bytes)
+    hits = search(question, photo=photo_bytes)
 
-    # 2. Build the prompt: context + question, plus the best images for the VLM to see
     message = {
         "role": "user",
         "content": f"CONTEXTE :\n{build_context(hits)}\n\nQUESTION : {question}",
     }
-    images = [str(config.IMAGES_DIR / hit["image"]) for hit in hits if hit["type"] == "image"]
+    images = [str(config.IMAGES_DIR / hit["image"]) for hit in hits[:3] if hit["type"] == "image"]
     images = images[:config.MAX_CONTEXT_IMAGES]
     if photo_bytes:
         images.append(photo_bytes)
     if images:
         message["images"] = images
 
-    # 3. Generate the answer
     response = ollama.chat(
         model=config.VLM_MODEL,
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, message],
         think=False,
-        options={"num_ctx": config.CONTEXT_WINDOW},
+        options={"num_ctx": config.CONTEXT_WINDOW, "temperature": config.TEMPERATURE},
     )
 
     sources = [

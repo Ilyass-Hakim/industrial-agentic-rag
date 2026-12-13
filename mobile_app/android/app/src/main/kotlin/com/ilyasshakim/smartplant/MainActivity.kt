@@ -1,4 +1,4 @@
-package com.ilyasshakim.emsichatbot
+package com.ilyasshakim.smartplant
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,11 +1,11 @@
 {
-    "name": "EMSI ChatBot",
-    "short_name": "EMSI ChatBot",
+    "name": "SmartPlant",
+    "short_name": "SmartPlant",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Mobile client for EMSI ChatBot, an AI assistant built on agentic multimodal RAG.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#000000",
+    "description": "SmartPlant: two industrial AI assistants, SafeDoc for workplace safety and MaintiDoc for equipment maintenance.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

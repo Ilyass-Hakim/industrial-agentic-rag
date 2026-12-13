@@ -1,25 +1,41 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
-/// A part of the brochure the chatbot relied on to answer.
+import '../data/assistants.dart';
+import 'app_settings.dart';
+
+/// A part of a document the assistant relied on to answer.
 class ChatSource {
-  const ChatSource({required this.page, required this.type, this.imageUrl});
+  const ChatSource({required this.page, required this.type, this.document, this.imageUrl});
 
   factory ChatSource.fromJson(Map<String, dynamic> json) => ChatSource(
         page: json['page'] as int,
         type: json['type'] as String,
+        document: json['document'] as String?,
         imageUrl: json['image_url'] as String?,
       );
 
   final int page;
   final String type;
+
+  /// Name of the document, when the server sends it.
+  final String? document;
   final String? imageUrl;
+
+  /// "Manuel SAN, p. 5", or "p. 5" when the document is unknown.
+  String get label => document == null ? 'p. $page' : '$document, p. $page';
+
+  Map<String, dynamic> toJson() => {
+        'page': page,
+        'type': type,
+        'document': document,
+        'image_url': imageUrl,
+      };
 }
 
-/// The answer of the chatbot and the sources it is based on.
+/// The answer of an assistant and the sources it is based on.
 class ChatReply {
   const ChatReply({required this.answer, required this.sources});
 
@@ -34,22 +50,21 @@ class ChatReply {
   final List<ChatSource> sources;
 }
 
-/// Client of the EMSI ChatBot back-end API.
+/// Client of the SmartPlant back-end API.
 class ChatApi {
-  /// Address of the API. The Android emulator reaches the computer at
-  /// 10.0.2.2; the web and desktop versions use localhost.
-  static String get baseUrl =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.0.2.2:8000'
-          : 'http://localhost:8000';
+  ChatApi._();
+
+  /// Address set in the settings, or the default one.
+  static String get baseUrl => appSettings.serverUrl;
 
   /// Full address of an image served by the API, such as /images/x.jpg.
   static String imageUrl(String path) => '$baseUrl$path';
 
-  /// Sends a question, with an optional photo, and returns the answer.
-  static Future<ChatReply> ask(String question, {XFile? photo}) async {
+  /// Sends a question to an assistant, with an optional photo, and returns the answer.
+  static Future<ChatReply> ask(String question, {required Assistant assistant, XFile? photo}) async {
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/chat'))
-      ..fields['question'] = question;
+      ..fields['question'] = question
+      ..fields['assistant'] = assistant.name;
     if (photo != null) {
       request.files.add(http.MultipartFile.fromBytes(
         'photo',
@@ -64,8 +79,19 @@ class ChatApi {
     if (response.statusCode != 200) {
       throw Exception('Server error ${response.statusCode}');
     }
-    // utf8.decode keeps the French accents intact
     final json = jsonDecode(utf8.decode(response.bodyBytes));
     return ChatReply.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// True when the API answers on /health at the given address.
+  static Future<bool> isReachable([String? url]) async {
+    try {
+      final response = await http
+          .get(Uri.parse('${url ?? baseUrl}/health'))
+          .timeout(const Duration(seconds: 5));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 }
