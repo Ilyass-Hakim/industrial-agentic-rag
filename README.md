@@ -1,47 +1,74 @@
-# EMSI ChatBot
+# SmartPlant
 
-An AI assistant for EMSI students, delivered as a Flutter mobile app. It answers questions about the school, such as programs, admissions and campus life, using EMSI's official documents as its only source of truth. Answers come with page-level citations.
+Two AI assistants for industrial plants, delivered in one Flutter app:
 
-The back-end is an **agentic multimodal RAG** (Retrieval-Augmented Generation) system that runs entirely on local infrastructure: no data leaves the machine.
+- **SafeDoc** answers chemical and workplace safety questions from safety data sheets, PPE and lockout guides, and site safety rules.
+- **MaintiDoc** helps maintenance technicians with equipment manuals, schematics and intervention history.
+
+Both share one backend: a multimodal RAG (Retrieval-Augmented Generation) system that reads text, tables, figures and photos, answers only from the documents and cites the page of every fact. Documents, embeddings and models run on local infrastructure; only user accounts go through Supabase.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph ingestion [Ingestion pipeline]
-        PDF[PDF documents] --> EXT[PyMuPDF<br/>text, tables, images]
-        EXT --> EMB[Embeddings<br/>BGE-M3, CLIP]
+    subgraph ingestion [Ingestion]
+        PDF[PDF documents] --> EXT[PyMuPDF<br/>sections, tables, images]
+        EXT --> VLM[Page and figure descriptions<br/>qwen3-vl]
+        VLM --> EMB[Embeddings<br/>BGE-M3, BM25, CLIP]
     end
     EMB --> QD[(Qdrant)]
     APP[Flutter app] <-->|REST| API[FastAPI]
-    API --> AG[RAG agent<br/>LangGraph + MCP tools]
-    AG -->|hybrid search, RRF| QD
-    AG <--> LLM[Ollama<br/>qwen3-vl]
+    APP <-->|accounts| SB[Supabase]
+    API --> RET[Hybrid retrieval<br/>RRF + reranker]
+    RET --> QD
+    API <--> LLM[Ollama<br/>qwen3-vl]
+    API -.-> AG[LangGraph agent]
+    AG -.->|MCP| MCP[Plant tools server]
 ```
 
-- **Ingestion:** documents are split into text, table and image chunks, embedded with BGE-M3 (text) and CLIP (images), and stored in Qdrant with their page metadata.
-- **Retrieval:** each question runs text and image searches in parallel; Reciprocal Rank Fusion merges the results.
-- **Generation:** a local vision-language model answers from the retrieved context, citing its sources.
-- **Agentic mode:** an LLM agent decides which tools to call (search text, search images, read a page) in a ReAct loop and keeps per-conversation memory.
+Dashed parts are in progress (see [Roadmap](#roadmap)).
+
+- **Ingestion:** each page is split into sections that follow its headings. The vision-language model describes every page and figure, and the descriptions are cached so re-indexing is fast. Text gets a dense BGE-M3 vector and a sparse BM25 vector, images get a CLIP vector, and everything is stored in Qdrant with its document and page.
+- **Retrieval:** a question runs a semantic, a keyword and an image search, plus a visual search when a photo is attached. Weighted Reciprocal Rank Fusion merges the results and a cross-encoder reranker keeps the passages that actually answer the question.
+- **Generation:** qwen3-vl answers from the retained passages, can look at the best matching figure and at the user's photo, and cites the page of each fact. When the documents do not contain the answer, it says so.
+- **Agent (in progress):** a LangGraph agent will use retrieval as one tool among others, call plant tools through an MCP server, ask a clarifying question when a request is ambiguous, and wait for human approval before any action, such as opening a maintenance ticket.
+
+## The app
+
+- Sign-in, sign-up and password reset with Supabase Auth, and a profile photo
+- Questions by text, voice dictation or photo (camera or gallery)
+- Answers with page citations
+- Conversation history for each assistant
+- Light and dark themes
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Mobile client | Flutter |
+| App | Flutter |
+| Accounts | Supabase Auth |
 | API | FastAPI |
 | Vector database | Qdrant |
 | Document extraction | PyMuPDF |
-| Embeddings | BGE-M3, CLIP ViT-B/32 |
+| Embeddings | BGE-M3 (dense), BM25 (sparse), CLIP ViT-B/32 (images) |
+| Reranking | BGE reranker v2 m3 |
 | Language model | qwen3-vl (Ollama) |
-| Agent framework | LangChain, LangGraph, Model Context Protocol |
+| Agent and tools | LangGraph, Model Context Protocol (in progress) |
 
 ## Repository structure
 
 ```text
-emsi-chatbot-rag/
-├── backend/      Python services: ingestion, retrieval, API, agent
-└── mobile_app/   Flutter client
+industrial-agentic-rag/
+├── backend/
+│   ├── ingest.py          PDF ingestion and indexing
+│   ├── ingest_app.py      Streamlit dashboard: upload, re-index, test the search
+│   ├── retriever.py       hybrid retrieval and reranking
+│   ├── lexical.py         BM25 sparse vectors
+│   ├── embeddings.py      shared models
+│   ├── api.py             chat API
+│   └── config.py          settings
+├── mobile_app/            Flutter app (Android, iOS, web, desktop)
+└── docker-compose.yml     Qdrant
 ```
 
 ## Getting started
@@ -52,6 +79,7 @@ emsi-chatbot-rag/
 - Python 3.12 or later
 - Docker Desktop
 - Ollama 0.12.7 or later
+- A Supabase project (the free plan is enough)
 - An NVIDIA GPU with 8 GB of VRAM or more is recommended
 
 ### Services
@@ -70,13 +98,13 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Place the PDF documents in `backend/data/`, then build the vector index:
+Place the PDF documents in `backend/data/`, then build the index:
 
 ```bash
 python ingest.py
 ```
 
-Or use the ingestion dashboard to upload documents, rebuild the index and test the search:
+Or use the dashboard to upload documents, rebuild the index and test the search:
 
 ```bash
 streamlit run ingest_app.py
@@ -88,13 +116,16 @@ Start the API (interactive documentation at http://localhost:8000/docs):
 uvicorn api:app --host 0.0.0.0 --port 8000
 ```
 
-### Mobile app
+### App
+
+The Supabase project settings are in `mobile_app/lib/services/supabase_config.dart`. In the Supabase dashboard, set the Site URL to `http://localhost:3000` and add `com.ilyasshakim.smartplant://reset-password` to the redirect URLs.
 
 ```bash
 cd mobile_app
 flutter pub get
-flutter run
+flutter run -d chrome         # web version on http://localhost:3000
 ```
+
 
 ## Author
 
