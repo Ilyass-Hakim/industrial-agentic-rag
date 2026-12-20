@@ -3,7 +3,10 @@
 import os
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR.parent / ".env")
 DATA_DIR = BASE_DIR / "data"
 IMAGES_DIR = DATA_DIR / "images"
 VISION_CACHE = DATA_DIR / "vision_cache.json"
@@ -11,9 +14,12 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}
-PROMPT_FILES = {"safedoc": "safedoc.v1.yaml", "maintidoc": "maintidoc.v1.yaml"}
+PROMPT_FILES = {"safedoc": "safedoc.v2.yaml", "maintidoc": "maintidoc.v2.yaml"}
+AGENT_PROMPT_FILE = "agent.v1.yaml"
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
+MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")
+MCP_TOKEN = os.getenv("MCP_TOKEN", "")
 
 TEXT_MODEL = os.getenv("TEXT_MODEL", "BAAI/bge-m3")
 TEXT_DIM = 1024
@@ -41,6 +47,14 @@ MIN_RELEVANCE = float(os.getenv("MIN_RELEVANCE", "0.02"))
 PHOTO_MATCHES = 2
 
 TOP_K = 6
+READ_TOOLS = {
+    "safedoc": ("get_safety_sheet", "check_storage_compatibility"),
+    "maintidoc": ("get_equipment_history", "get_open_tickets"),
+}
+MAX_MODEL_CALLS = 6
+MAX_TOOL_CALLS = 3
+MAX_EXTRA_SEARCHES = 2
+TURN_SECONDS = 60
 MAX_CONTEXT_IMAGES = 1
 CONTEXT_WINDOW = 8192
 TEMPERATURE = 0.2

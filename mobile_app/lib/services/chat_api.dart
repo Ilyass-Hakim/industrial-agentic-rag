@@ -24,8 +24,11 @@ class ChatSource {
   final String? document;
   final String? imageUrl;
 
-  /// "Manuel SAN, p. 5", or "p. 5" when the document is unknown.
-  String get label => document == null ? 'p. $page' : '$document, p. $page';
+  /// "Manuel SAN, p. 5", the tool name alone for a tool result, or "p. 5" when the document is unknown.
+  String get label {
+    if (document == null) return 'p. $page';
+    return page > 0 ? '$document, p. $page' : document!;
+  }
 
   Map<String, dynamic> toJson() => {
         'page': page,

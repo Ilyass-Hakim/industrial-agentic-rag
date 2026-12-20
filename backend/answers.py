@@ -16,30 +16,50 @@ FALLBACK = ("Je n'ai pas pu produire une réponse fiable à partir des documents
             "Reformulez la question ou contactez le responsable du site.")
 
 
-def build_context(hits: list[dict]) -> str:
-    """The retrieved passages as numbered excerpts, each starting with its document and page."""
-    return "\n\n".join(f"[{i}] {hit['content']}" for i, hit in enumerate(hits, start=1))
+def group_sources(hits: list[dict]) -> list[list[dict]]:
+    """The passages grouped by source, so that one page or one tool gets one number, in ranking order."""
+    groups: dict[str, list[dict]] = {}
+    for hit in hits:
+        groups.setdefault(source_label(hit), []).append(hit)
+    return list(groups.values())
+
+
+def build_context(sources: list[list[dict]]) -> str:
+    """The sources as numbered excerpts, each passage starting with its document and page."""
+    return "\n\n".join(f"[{i}] " + "\n".join(hit["content"] for hit in group)
+                       for i, group in enumerate(sources, start=1))
 
 
 def element_id(hit: dict) -> str:
-    """The figure label of a picture or page description when it has one, otherwise its kind."""
+    """The tool name of a tool result, the figure label of a picture or page description, or the kind."""
+    if hit["type"] == "tool":
+        return hit["document_id"]
     found = FIGURE.search(hit["content"]) if hit["type"] in ("image", "page") else None
     return found.group() if found else hit["type"]
 
 
-def to_citation(hit: dict) -> Citation:
+def source_label(hit: dict) -> str:
+    """"FDS Acetone, p. 4" for a passage, or the tool name alone for a tool result."""
+    return f"{hit['document']}, p. {hit['page']}" if hit["page"] else hit["document"]
+
+
+def to_citation(group: list[dict]) -> Citation:
+    """One citation per source: its figure label when it has one, and its picture when it has one."""
+    first = group[0]
+    labels = [element_id(hit) for hit in group]
+    image = next((hit for hit in group if hit["type"] == "image"), None)
     return Citation(
-        document_id=hit["document_id"],
-        document=hit["document"],
-        page=hit["page"],
-        element_id=element_id(hit),
-        image_url=f"/images/{hit['image']}" if hit["type"] == "image" else None,
+        document_id=first["document_id"],
+        document=first["document"],
+        page=first["page"],
+        element_id=next((label for label in labels if FIGURE.fullmatch(label)), labels[0]),
+        image_url=f"/images/{image['image']}" if image else None,
     )
 
 
-def ask_model(prompt: system_prompts.Prompt, question: str, hits: list[dict], images: list) -> ModelAnswer | None:
+def ask_model(prompt: system_prompts.Prompt, question: str, sources: list[list[dict]], images: list) -> ModelAnswer | None:
     """The model's answer as validated JSON, with one retry, or None."""
-    message = {"role": "user", "content": f"CONTEXTE :\n{build_context(hits)}\n\nQUESTION : {question}"}
+    message = {"role": "user", "content": f"CONTEXTE :\n{build_context(sources)}\n\nQUESTION : {question}"}
     if images:
         message["images"] = images
     for _ in range(2):
@@ -57,12 +77,12 @@ def ask_model(prompt: system_prompts.Prompt, question: str, hits: list[dict], im
     return None
 
 
-def verify(raw: ModelAnswer, hits: list[dict]) -> tuple[str, list[int], list[str]]:
+def verify(raw: ModelAnswer, sources: list[list[dict]]) -> tuple[str, list[int], list[str]]:
     """Turn the [n] markers into readable sources and keep only numbers that match an excerpt.
 
     Returns the answer text, the cited excerpt numbers and the uncertainties.
     """
-    valid = range(1, len(hits) + 1)
+    valid = range(1, len(sources) + 1)
     cited, unknown = [], []
 
     def replace(match: re.Match) -> str:
@@ -70,7 +90,7 @@ def verify(raw: ModelAnswer, hits: list[dict]) -> tuple[str, list[int], list[str
         unknown.extend(number for number in numbers if number not in valid)
         good = [number for number in numbers if number in valid]
         cited.extend(number for number in good if number not in cited)
-        labels = dict.fromkeys(f"{hits[n - 1]['document']}, p. {hits[n - 1]['page']}" for n in good)
+        labels = dict.fromkeys(source_label(sources[n - 1][0]) for n in good)
         return f" ({' ; '.join(labels)})" if labels and raw.status == "answered" else ""
 
     text = MARKERS.sub(replace, raw.answer).strip()
@@ -91,13 +111,14 @@ def answer(question: str, assistant: str, hits: list[dict], photo: bytes | None 
     if photo:
         images.append(photo)
 
-    raw = ask_model(prompt, question, hits, images)
+    sources = group_sources(hits)
+    raw = ask_model(prompt, question, sources, images)
     if raw is None:
         return ChatResponse(status="not_found", answer=FALLBACK, prompt_version=prompt.label,
                             uncertainties=["La réponse du modèle n'était pas un JSON valide."])
 
-    text, cited, uncertainties = verify(raw, hits)
-    citations = [to_citation(hits[number - 1]) for number in cited] if raw.status == "answered" else []
+    text, cited, uncertainties = verify(raw, sources)
+    citations = [to_citation(sources[number - 1]) for number in cited] if raw.status == "answered" else []
     return ChatResponse(
         status=raw.status,
         answer=text,

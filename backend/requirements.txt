@@ -21,5 +21,10 @@ uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 pyyaml>=6.0
 
+# Agent and plant tools
+langgraph>=1.3
+mcp>=2.4
+python-dotenv>=1.0
+
 # Ingestion dashboard
 streamlit>=1.40

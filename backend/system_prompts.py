@@ -25,3 +25,10 @@ def load(assistant: str) -> Prompt:
     path = config.PROMPTS_DIR / config.PROMPT_FILES[assistant]
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return Prompt(assistant=data["assistant"], version=data["version"], system=data["system"].strip())
+
+
+@lru_cache
+def agent() -> dict:
+    """The prompts of the agent steps (understand, gather) and their version."""
+    path = config.PROMPTS_DIR / config.AGENT_PROMPT_FILE
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
