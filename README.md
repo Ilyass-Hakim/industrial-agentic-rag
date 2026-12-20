@@ -26,7 +26,7 @@ flowchart LR
     AG -.->|MCP| MCP[Plant tools server]
 ```
 
-Dashed parts are in progress (see [Roadmap](#roadmap)).
+Dashed parts are in progress (see [Roadmap](#roadmap)). The full design, the agent workflow, the answer contract and the reasons behind each technology are in [docs/architecture.md](docs/architecture.md).
 
 - **Ingestion:** each page is split into sections that follow its headings. The vision-language model describes every page and figure, and the descriptions are cached so re-indexing is fast. Text gets a dense BGE-M3 vector and a sparse BM25 vector, images get a CLIP vector, and everything is stored in Qdrant with its document and page.
 - **Retrieval:** a question runs a semantic, a keyword and an image search, plus a visual search when a photo is attached. Weighted Reciprocal Rank Fusion merges the results and a cross-encoder reranker keeps the passages that actually answer the question.
