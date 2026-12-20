@@ -12,7 +12,7 @@ class ChatSource {
 
   factory ChatSource.fromJson(Map<String, dynamic> json) => ChatSource(
         page: json['page'] as int,
-        type: json['type'] as String,
+        type: (json['type'] ?? json['element_id'] ?? 'text') as String,
         document: json['document'] as String?,
         imageUrl: json['image_url'] as String?,
       );
@@ -35,13 +35,13 @@ class ChatSource {
       };
 }
 
-/// The answer of an assistant and the sources it is based on.
+/// The answer of an assistant and the checked sources it cites.
 class ChatReply {
   const ChatReply({required this.answer, required this.sources});
 
   factory ChatReply.fromJson(Map<String, dynamic> json) => ChatReply(
         answer: json['answer'] as String,
-        sources: (json['sources'] as List)
+        sources: ((json['citations'] ?? json['sources'] ?? const []) as List)
             .map((source) => ChatSource.fromJson(source as Map<String, dynamic>))
             .toList(),
       );

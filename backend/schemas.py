@@ -1,0 +1,34 @@
+"""Data exchanged with the model and with the app."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Status = Literal["answered", "not_found", "clarification_needed", "approval_required", "refused"]
+
+
+class ModelAnswer(BaseModel):
+    """What the model must return, as constrained JSON."""
+
+    status: Literal["answered", "not_found"]
+    answer: str
+    sources: list[int] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
+
+
+class Citation(BaseModel):
+    document_id: str
+    document: str
+    page: int
+    element_id: str
+    image_url: str | None = None
+
+
+class ChatResponse(BaseModel):
+    status: Status
+    answer: str
+    citations: list[Citation] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
+    clarification_question: str | None = None
+    proposed_action: dict | None = None
+    prompt_version: str

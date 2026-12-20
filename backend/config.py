@@ -7,9 +7,11 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 IMAGES_DIR = DATA_DIR / "images"
 VISION_CACHE = DATA_DIR / "vision_cache.json"
+PROMPTS_DIR = BASE_DIR / "prompts"
 
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}
+PROMPT_FILES = {"safedoc": "safedoc.v1.yaml", "maintidoc": "maintidoc.v1.yaml"}
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 
