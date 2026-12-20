@@ -36,7 +36,7 @@
     },
     {
       "name": "Hypochlorite de sodium (eau de Javel)",
-      "aliases": ["hypochlorite de sodium", "hypochlorite", "eau de javel", "javel"],
+      "aliases": ["hypochlorite de sodium", "hypochlorite", "eau de javel", "javel", "sodium hypochlorite", "bleach"],
       "family": "hypochlorite",
       "cas": "7681-52-9",
       "signal_word": "Attention",
@@ -51,12 +51,33 @@
     }
   ],
   "families": {
-    "hypochlorite": ["hypochlorite", "javel"],
+    "hypochlorite": ["hypochlorite", "javel", "bleach"],
     "acetone": ["acetone", "propanone"],
     "solvant organique": ["ethanol", "methanol", "isopropanol", "toluene", "xylene", "white spirit", "solvant"],
-    "acide": ["acide"],
-    "base": ["soude", "hydroxyde", "potasse", "ammoniaque", "base"]
+    "acide": ["acide", "acid"],
+    "base": ["soude", "hydroxyde", "hydroxide", "potasse", "ammoniaque", "ammonia", "caustic", "base"]
   },
+  "pictograms": [
+    {"code": "GHS01", "symbol": "Bombe explosant", "name": "J'explose",
+     "meaning": "Peut exploser au contact d'une flamme, d'une étincelle, d'électricité statique, sous l'effet de la chaleur, d'un choc ou de frottements."},
+    {"code": "GHS02", "symbol": "Flamme", "name": "Je flambe",
+     "meaning": "Peut s'enflammer au contact d'une flamme, d'une étincelle, d'électricité statique, sous l'effet de la chaleur ou de frottements, au contact de l'air ou de l'eau."},
+    {"code": "GHS03", "symbol": "Flamme au-dessus d'un cercle", "name": "Je fais flamber",
+     "meaning": "Peut provoquer ou aggraver un incendie, ou provoquer une explosion en présence de produits inflammables (comburant)."},
+    {"code": "GHS04", "symbol": "Bouteille de gaz", "name": "Je suis sous pression",
+     "meaning": "Peut exploser sous l'effet de la chaleur (gaz comprimés, liquéfiés ou dissous) ou causer des brûlures par le froid."},
+    {"code": "GHS05", "symbol": "Corrosion", "name": "Je ronge",
+     "meaning": "Ronge la peau et les yeux en cas de contact ou de projection ; peut attaquer les métaux."},
+    {"code": "GHS06", "symbol": "Tête de mort sur deux tibias", "name": "Je tue",
+     "meaning": "Empoisonne rapidement, même à faible dose."},
+    {"code": "GHS07", "symbol": "Point d'exclamation", "name": "J'altère la santé ou la couche d'ozone",
+     "meaning": "Empoisonne à forte dose, irrite la peau, les yeux ou les voies respiratoires, peut provoquer des allergies cutanées, somnolence ou vertiges, détruit l'ozone."},
+    {"code": "GHS08", "symbol": "Danger pour la santé", "name": "Je nuis gravement à la santé",
+     "meaning": "Peut provoquer le cancer, modifier l'ADN, nuire à la fertilité ou au fœtus, altérer certains organes, provoquer des allergies respiratoires, être mortel en cas d'ingestion puis de pénétration dans les voies respiratoires."},
+    {"code": "GHS09", "symbol": "Environnement", "name": "Je pollue",
+     "meaning": "Provoque des effets néfastes sur les organismes du milieu aquatique."}
+  ],
+  "pictograms_source": "INRS ED4406 Pictogrammes de danger, p. 2",
   "incompatibilities": [
     {"families": ["hypochlorite", "acide"], "source": "Reglement securite du site, p. 2",
      "reason": "Avec un acide, l'hypochlorite de sodium dégage du chlore gazeux toxique."},

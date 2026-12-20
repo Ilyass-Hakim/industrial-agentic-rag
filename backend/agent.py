@@ -8,7 +8,6 @@ check_access -> understand -> gather -> compose
 """
 
 import json
-import re
 import time
 from typing import TypedDict
 
@@ -20,13 +19,14 @@ import config
 import plant_tools
 import security
 import system_prompts
-from answers import answer
+from answers import IDENTIFIER, answer
 from retriever import search
 from schemas import ChatResponse
 
 PROFILES = {
     "safedoc": ("SafeDoc", "l'assistant sécurité d'une usine",
-                "la fiche d'un produit ou la compatibilité de stockage de deux produits",
+                "la fiche d'un produit, la compatibilité de stockage de deux produits "
+                "ou le sens d'un pictogramme de danger (GHS01 à GHS09)",
                 "le nom du produit ou la tâche concernée"),
     "maintidoc": ("MaintiDoc", "l'assistant des techniciens de maintenance",
                   "l'historique ou les tickets ouverts d'un équipement (l'équipement documenté est SAN-LAB-2000)",
@@ -34,8 +34,6 @@ PROFILES = {
 }
 
 RECORD_TOOLS = {"get_equipment_history", "get_open_tickets"}
-
-IDENTIFIER = re.compile(r"\b[A-Z]{1,5}(?:-[A-Z]+)*-?\d+\b", re.IGNORECASE)
 
 CLARIFICATIONS = {
     "safedoc": "Quel produit ou quelle tâche est concerné ?",
@@ -55,6 +53,7 @@ class Understanding(BaseModel):
     equipment_id: str | None = None
     products: list[str] = Field(default_factory=list)
     alarm_code: str | None = None
+    location: str | None = None
 
 
 class AgentState(TypedDict, total=False):
@@ -97,7 +96,7 @@ def check_access(state: AgentState) -> dict:
 
 def needs_clarification(question: str, understood: Understanding) -> bool:
     """Ask back only for a problem report that names nothing: any identifier, product or alarm code is enough to search."""
-    named = (IDENTIFIER.search(question) or understood.alarm_code or understood.products
+    named = (IDENTIFIER.search(question) or understood.alarm_code or understood.products or understood.location
              or (understood.equipment_id and IDENTIFIER.search(understood.equipment_id)))
     return understood.vague_problem and not named
 
@@ -131,6 +130,13 @@ def alarm_check(result: dict, alarm_code: str) -> str:
     return f"Vérification : aucune entrée de ce résultat ne mentionne le code {alarm_code}."
 
 
+def search_query(question: str, understanding: dict) -> str:
+    """The question followed by the names that understand found, so that a question in English still finds French passages."""
+    names = [*understanding.get("products", []), understanding.get("equipment_id"), understanding.get("alarm_code")]
+    extra = [name for name in names if name and name.lower() not in question.lower()]
+    return " ".join([question, *extra])
+
+
 def tool_excerpt(name: str, arguments: dict, result: dict, alarm_code: str | None = None) -> dict:
     content = f"Outil {name} {json.dumps(arguments, ensure_ascii=False)} : {json.dumps(result, ensure_ascii=False)}"
     if alarm_code and name in RECORD_TOOLS:
@@ -140,7 +146,7 @@ def tool_excerpt(name: str, arguments: dict, result: dict, alarm_code: str | Non
 
 def gather(state: AgentState) -> dict:
     assistant, question = state["assistant"], state["question"]
-    hits = search(question, assistant, photo=state.get("photo"))
+    hits = search(search_query(question, state["understanding"]), assistant, photo=state.get("photo"))
     results, notes = [], list(state["notes"])
     model_calls, tool_calls, searches = state["model_calls"], state["tool_calls"], 0
     try:

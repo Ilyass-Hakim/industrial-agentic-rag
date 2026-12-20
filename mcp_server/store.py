@@ -145,12 +145,23 @@ def family(name: str) -> str | None:
     return next((key for key, words in SEED["families"].items() if any(word in wanted for word in words)), None)
 
 
+def pictogram(code: str) -> dict:
+    """Symbol and meaning of a CLP hazard pictogram, GHS01 to GHS09."""
+    key = "".join(char for char in code.upper() if char.isalnum())
+    found = next((item for item in SEED["pictograms"] if item["code"] == key), None)
+    if found is None:
+        raise ToolError(f"Pictogramme inconnu : {code}. Les codes vont de GHS01 à GHS09.")
+    return {**found, "source": SEED["pictograms_source"]}
+
+
 def safety_sheet(product_name: str) -> dict:
     product = find_product(product_name)
     if product is None:
         return {"product": product_name, "found": False,
                 "advice": "Produit absent du registre : consulter sa fiche de données de sécurité."}
-    return {"found": True, **{key: value for key, value in product.items() if key != "aliases"}}
+    sheet = {key: value for key, value in product.items() if key != "aliases"}
+    sheet["pictograms"] = [pictogram(code) for code in product["pictograms"]]
+    return {"found": True, **sheet}
 
 
 def storage_compatibility(product_a: str, product_b: str) -> dict:

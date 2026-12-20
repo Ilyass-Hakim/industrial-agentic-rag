@@ -12,6 +12,7 @@ from schemas import ChatResponse, Citation, ModelAnswer
 MARKERS = re.compile(r"(?:\s*\[\d+(?:\s*,\s*\d+)*\])+")
 NUMBER = re.compile(r"\d+")
 FIGURE = re.compile(r"\bFIG-\d+\b")
+IDENTIFIER = re.compile(r"\b[A-Z]{1,5}(?:-[A-Z]+)*-?\d+\b", re.IGNORECASE)
 FALLBACK = ("Je n'ai pas pu produire une réponse fiable à partir des documents. "
             "Reformulez la question ou contactez le responsable du site.")
 
@@ -77,7 +78,16 @@ def ask_model(prompt: system_prompts.Prompt, question: str, sources: list[list[d
     return None
 
 
-def verify(raw: ModelAnswer, sources: list[list[dict]]) -> tuple[str, list[int], list[str]]:
+def recover_sources(text: str, question: str, sources: list[list[dict]]) -> list[int]:
+    """The sources that contain the identifiers the answer adds to the question, such as INC-117 or FIG-03."""
+    asked = {token.upper() for token in IDENTIFIER.findall(question)}
+    found = {token.upper() for token in IDENTIFIER.findall(text)}
+    tokens = (found - asked) or found
+    return [number for number, group in enumerate(sources, start=1)
+            if any(token in hit["content"].upper() for hit in group for token in tokens)]
+
+
+def verify(raw: ModelAnswer, sources: list[list[dict]], question: str = "") -> tuple[str, list[int], list[str]]:
     """Turn the [n] markers into readable sources and keep only numbers that match an excerpt.
 
     Returns the answer text, the cited excerpt numbers and the uncertainties.
@@ -99,7 +109,9 @@ def verify(raw: ModelAnswer, sources: list[list[dict]]) -> tuple[str, list[int],
     if unknown or any(number not in valid for number in raw.sources):
         uncertainties.append("Des références qui ne correspondaient à aucun extrait ont été retirées.")
     if raw.status == "answered" and not cited:
-        uncertainties.append("Aucune source vérifiée ne soutient cette réponse.")
+        cited = recover_sources(text, question, sources)
+        uncertainties.append("Les sources ont été retrouvées à partir des références de la réponse."
+                             if cited else "Aucune source vérifiée ne soutient cette réponse.")
     return text, cited, uncertainties
 
 
@@ -117,7 +129,10 @@ def answer(question: str, assistant: str, hits: list[dict], photo: bytes | None 
         return ChatResponse(status="not_found", answer=FALLBACK, prompt_version=prompt.label,
                             uncertainties=["La réponse du modèle n'était pas un JSON valide."])
 
-    text, cited, uncertainties = verify(raw, sources)
+    text, cited, uncertainties = verify(raw, sources, question)
+    if raw.status == "clarification_needed":
+        return ChatResponse(status="clarification_needed", answer=text, clarification_question=text,
+                            uncertainties=list(raw.uncertainties), prompt_version=prompt.label)
     citations = [to_citation(sources[number - 1]) for number in cited] if raw.status == "answered" else []
     return ChatResponse(
         status=raw.status,

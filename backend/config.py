@@ -14,8 +14,8 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}
-PROMPT_FILES = {"safedoc": "safedoc.v2.yaml", "maintidoc": "maintidoc.v2.yaml"}
-AGENT_PROMPT_FILE = "agent.v1.yaml"
+PROMPT_FILES = {"safedoc": "safedoc.v3.yaml", "maintidoc": "maintidoc.v3.yaml"}
+AGENT_PROMPT_FILE = "agent.v2.yaml"
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")
@@ -48,7 +48,7 @@ PHOTO_MATCHES = 2
 
 TOP_K = 6
 READ_TOOLS = {
-    "safedoc": ("get_safety_sheet", "check_storage_compatibility"),
+    "safedoc": ("get_safety_sheet", "check_storage_compatibility", "get_pictogram"),
     "maintidoc": ("get_equipment_history", "get_open_tickets"),
 }
 MAX_MODEL_CALLS = 6

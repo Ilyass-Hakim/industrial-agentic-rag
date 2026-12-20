@@ -47,6 +47,12 @@ def get_safety_sheet(product: str) -> dict:
 
 
 @mcp.tool()
+def get_pictogram(code: str) -> dict:
+    """Symbol and meaning of a CLP hazard pictogram, from GHS01 to GHS09, with its source."""
+    return store.pictogram(code)
+
+
+@mcp.tool()
 def check_storage_compatibility(product_a: str, product_b: str) -> dict:
     """Whether two chemical products may be stored together, with the reasons and their sources."""
     return store.storage_compatibility(product_a, product_b)

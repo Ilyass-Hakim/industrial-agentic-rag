@@ -10,7 +10,7 @@ Status = Literal["answered", "not_found", "clarification_needed", "approval_requ
 class ModelAnswer(BaseModel):
     """What the model must return, as constrained JSON."""
 
-    status: Literal["answered", "not_found"]
+    status: Literal["answered", "not_found", "clarification_needed"]
     answer: str
     sources: list[int] = Field(default_factory=list)
     uncertainties: list[str] = Field(default_factory=list)
