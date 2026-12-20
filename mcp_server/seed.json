@@ -1,0 +1,74 @@
+{
+  "equipment": [
+    {
+      "id": "SAN-LAB-2000",
+      "name": "Baie de stockage SAN-LAB 2000",
+      "source": "Manuel Maintenance SAN LAB 2000, p. 2"
+    }
+  ],
+  "interventions": [
+    {"ticket": "INC-104", "date": "2026-09-18", "equipment_id": "SAN-LAB-2000", "component": "Fabric A",
+     "observation": "Perte temporaire de chemin HBA1 ; surveillance"},
+    {"ticket": "INC-117", "date": "2026-10-02", "equipment_id": "SAN-LAB-2000", "component": "Disque B03",
+     "observation": "Pre-alerte ; examen du groupe de protection"},
+    {"ticket": "INC-125", "date": "2026-10-20", "equipment_id": "SAN-LAB-2000", "component": "Volume VOL-DB",
+     "observation": "Capacite a 88 % ; analyse de tendance"},
+    {"ticket": "INC-130", "date": "2026-10-25", "equipment_id": "SAN-LAB-2000", "component": "Controleur B",
+     "observation": "Evenement non reproductible ; suivi"}
+  ],
+  "interventions_source": "Manuel Maintenance SAN LAB 2000, p. 7",
+  "products": [
+    {
+      "name": "Acétone",
+      "aliases": ["acetone", "propanone", "propan-2-one"],
+      "family": "acetone",
+      "cas": "67-64-1",
+      "signal_word": "Danger",
+      "pictograms": ["GHS02", "GHS07"],
+      "hazard_statements": [
+        "H225 - Liquide et vapeurs très inflammables.",
+        "H319 - Provoque une sévère irritation des yeux.",
+        "H336 - Peut provoquer somnolence ou vertiges.",
+        "EUH066 - L'exposition répétée peut provoquer dessèchement ou gerçures de la peau."
+      ],
+      "document": "FDS Acetone",
+      "pages": {"stockage": 4, "protection individuelle": 6, "incompatibilités": 8}
+    },
+    {
+      "name": "Hypochlorite de sodium (eau de Javel)",
+      "aliases": ["hypochlorite de sodium", "hypochlorite", "eau de javel", "javel"],
+      "family": "hypochlorite",
+      "cas": "7681-52-9",
+      "signal_word": "Attention",
+      "pictograms": ["GHS07"],
+      "hazard_statements": [
+        "H315 - Provoque une irritation cutanée.",
+        "H319 - Provoque une sévère irritation des yeux.",
+        "H412 - Nocif pour les organismes aquatiques, entraîne des effets néfastes à long terme."
+      ],
+      "document": "FDS Hypochlorite de sodium",
+      "pages": {"stockage": 5, "protection individuelle": 6, "incompatibilités": 8}
+    }
+  ],
+  "families": {
+    "hypochlorite": ["hypochlorite", "javel"],
+    "acetone": ["acetone", "propanone"],
+    "solvant organique": ["ethanol", "methanol", "isopropanol", "toluene", "xylene", "white spirit", "solvant"],
+    "acide": ["acide"],
+    "base": ["soude", "hydroxyde", "potasse", "ammoniaque", "base"]
+  },
+  "incompatibilities": [
+    {"families": ["hypochlorite", "acide"], "source": "Reglement securite du site, p. 2",
+     "reason": "Avec un acide, l'hypochlorite de sodium dégage du chlore gazeux toxique."},
+    {"families": ["hypochlorite", "acetone"], "source": "Reglement securite du site, p. 2",
+     "reason": "L'hypochlorite de sodium réagit dangereusement avec l'acétone."},
+    {"families": ["hypochlorite", "solvant organique"], "source": "Reglement securite du site, p. 2",
+     "reason": "L'hypochlorite de sodium ne doit jamais être stocké avec des solvants organiques."},
+    {"families": ["acide", "base"], "source": "Reglement securite du site, p. 2",
+     "reason": "Réactions violentes et dégagement de gaz."},
+    {"families": ["acetone", "acide"], "source": "FDS Acetone, p. 8",
+     "reason": "L'acétone est incompatible avec les acides forts."},
+    {"families": ["acetone", "base"], "source": "FDS Acetone, p. 8",
+     "reason": "L'acétone est incompatible avec les bases fortes."}
+  ]
+}

@@ -7,6 +7,7 @@ venv/
 
 # Source documents and generated files (not part of the codebase)
 backend/data/
+mcp_server/data/
 
 # ---- Editors / OS ----
 .vscode/
