@@ -8,8 +8,10 @@ DATA_DIR = BASE_DIR / "data"
 IMAGES_DIR = DATA_DIR / "images"
 VISION_CACHE = DATA_DIR / "vision_cache.json"
 
+ASSISTANTS = ("safedoc", "maintidoc")
+DESCRIBE_EVERY_PAGE = {"maintidoc"}
+
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
-COLLECTION = os.getenv("QDRANT_COLLECTION", "emsi")
 
 TEXT_MODEL = os.getenv("TEXT_MODEL", "BAAI/bge-m3")
 TEXT_DIM = 1024
@@ -19,12 +21,15 @@ CLIP_TEXT_MODEL = os.getenv(
     "CLIP_TEXT_MODEL", "sentence-transformers/clip-ViT-B-32-multilingual-v1"
 )
 IMAGE_DIM = 512
-VLM_MODEL = os.getenv("VLM_MODEL", "qwen3-vl:4b")
+RETRIEVAL_DEVICE = os.getenv("RETRIEVAL_DEVICE", "cpu")
+VLM_MODEL = os.getenv("VLM_MODEL", "qwen3-vl:8b-instruct")
 
 PAGE_DPI = 120
 CHUNK_TOKENS = 220
 MIN_CHUNK_WORDS = 4
 MIN_IMAGE_SIZE = 150
+MIN_TEXT_WORDS = 80
+MIN_DRAWN_CURVES = 15
 
 CANDIDATES = 40
 IMAGE_CANDIDATES = 10

@@ -1,20 +1,23 @@
-"""Build the Qdrant index from the PDF documents of data/.
+"""Build the Qdrant collection of an assistant from its PDF documents in data/<assistant>/.
 
 For every page, the pipeline:
   1. reads its text line by line and follows its headings to cut it into sections;
-  2. shows the page to the vision-language model, which gives it a title and rewrites
-     what the layout hides (figures, diagrams, maps);
+  2. shows the pages that hold pictures, drawn symbols or little text to the
+     vision-language model, which gives them a title and describes what the layout hides;
   3. describes each picture of the page;
   4. embeds every passage three ways: meaning (BGE-M3), words (BM25) and, for
      pictures, the image itself (CLIP).
 Answers of the vision-language model are kept in data/, so unchanged pages and
 pictures are not described again.
+
+Usage: python ingest.py [safedoc] [maintidoc]
 """
 
 import hashlib
 import io
 import json
 import re
+import sys
 import uuid
 from collections import Counter
 from collections.abc import Callable
@@ -30,21 +33,22 @@ import config
 import lexical
 from embeddings import clip_image_model, text_model
 
-PAGE_PROMPT = """Voici une page de la brochure de l'EMSI, avec le texte extrait de cette page \
-(il peut être dans le désordre).
-1. Sur la première ligne, écris seulement un titre précis pour cette page. \
-Si la page parle d'une filière, d'un campus ou d'un laboratoire, nomme-le dans le titre.
-2. Ensuite, réécris toutes les informations de la page en phrases courtes ou en listes, \
-en t'aidant de l'image pour remettre chaque chiffre avec ce qu'il mesure et pour expliquer \
-les schémas, les tableaux et les cartes.
+PAGE_PROMPT = """Voici une page d'un document technique (fiche de données de sécurité, \
+guide de prévention ou manuel de maintenance), avec le texte extrait de cette page \
+(il peut être dans le désordre ou incomplet).
+1. Sur la première ligne, écris seulement un titre précis pour cette page.
+2. Ensuite, décris en phrases courtes ou en listes ce que montrent les figures, schémas, \
+tableaux, pictogrammes et photos de la page, avec leurs repères (numéro de figure, code \
+d'alarme, mention de danger). Si le texte extrait est vide ou incomplet, recopie aussi \
+le texte visible.
 N'ajoute rien qui ne soit pas sur la page et ne fais aucun commentaire.
 
 TEXTE EXTRAIT :
 {text}"""
 
 CAPTION_PROMPT = (
-    "Décris cette image extraite de la brochure de l'EMSI en 2 ou 3 phrases. "
-    "Recopie le texte visible s'il y en a."
+    "Décris cette image extraite d'un document technique en 2 ou 3 phrases. "
+    "Recopie le texte visible et les repères (numéro de figure, code, pictogramme) s'il y en a."
 )
 
 BULLETS = ("•", "▪", "●", "–", "-")
@@ -88,13 +92,13 @@ class VisionModel:
 
 
 def is_banner(text: str) -> bool:
-    """Letter-spaced decorative lines such as "L A G R A N D E É C O L E"."""
+    """Letter-spaced decorative lines such as "M A I N T E N A N C E"."""
     words = text.split()
     return len(words) >= 5 and sum(len(word) == 1 for word in words) >= 0.8 * len(words)
 
 
 def acronyms(doc: pymupdf.Document) -> set[str]:
-    """Words such as EMSI, IIR or BTP: written in capitals inside normal sentences more
+    """Words such as CLP, EPI or FDS: written in capitals inside normal sentences more
     often than in lowercase anywhere in the document."""
     text = "\n".join(page.get_text() for page in doc)
     words = Counter(re.findall(r"[^\W\d_]+", text))
@@ -111,7 +115,7 @@ def acronyms(doc: pymupdf.Document) -> set[str]:
 def sentence_case(text: str, keep: set[str]) -> str:
     """Rewrite a line written in capitals as a normal sentence, keeping acronyms and codes.
 
-    Models read "9 lauréats sur 10 sont embauchés" much better than the same words in capitals.
+    Models read "Porter des gants en nitrile" much better than the same words in capitals.
     """
     if not text.isupper() or len(text.split()) < 3:
         return text
@@ -228,27 +232,61 @@ def split_description(description: str, fallback: str) -> tuple[str, list[dict]]
     return title, [{"text": line, "heading": False} for line in lines]
 
 
+def new_pictures(page: pymupdf.Page, seen_images: set[int]) -> list[int]:
+    """The pictures of a page large enough to matter and not shown on an earlier page."""
+    return [
+        image[0] for image in page.get_images(full=True)
+        if image[0] not in seen_images and min(image[2], image[3]) >= config.MIN_IMAGE_SIZE
+    ]
+
+
+def table_markdown(page: pymupdf.Page, table) -> str:
+    """A table as Markdown, each cell rebuilt from its words so that spaces are kept."""
+    rows = [
+        [" ".join(word[4] for word in page.get_text("words", clip=box, sort=True)) if box else ""
+         for box in row.cells]
+        for row in table.rows
+    ]
+    header, *body = rows
+    lines = ["|" + "|".join(header) + "|", "|" + "|".join("---" for _ in header) + "|"]
+    return "\n".join(lines + ["|" + "|".join(cells) + "|" for cells in body])
+
+
+def drawn_curves(page: pymupdf.Page) -> int:
+    """Curved vector shapes of a page, which reveal pictograms, symbols and diagrams."""
+    return sum(any(item[0] == "c" for item in path["items"]) for path in page.get_drawings())
+
+
 def page_records(
     doc: pymupdf.Document, page: pymupdf.Page, source: str, vision: VisionModel,
-    count_tokens: TokenCounter, seen_images: set[int], keep: set[str],
+    count_tokens: TokenCounter, seen_images: set[int], keep: set[str], describe_all: bool,
 ) -> list[dict]:
     """Every passage of one page: text sections, description, tables and pictures."""
     number = page.number + 1
     tables = page.find_tables().tables
     units = page_units(page_lines(page, [pymupdf.Rect(table.bbox) for table in tables]))
+    pictures = new_pictures(page, seen_images)
+    words = sum(len(unit["text"].split()) for unit in units)
+    described = (
+        describe_all or bool(pictures) or words < config.MIN_TEXT_WORDS
+        or drawn_curves(page) >= config.MIN_DRAWN_CURVES
+    )
 
     text = "\n".join(unit["text"] for unit in units) or "(aucun texte)"
-    picture = page.get_pixmap(dpi=config.PAGE_DPI).tobytes("png")
     for unit in units:
         unit["text"] = sentence_case(unit["text"], keep)
     fallback = next((unit["text"] for unit in units if unit.get("level") == 1), f"page {number}")
-    title, description = split_description(vision.ask(PAGE_PROMPT.format(text=text), picture), fallback)
-    for line in description:
-        line["text"] = sentence_case(line["text"], keep)
+    title, description = fallback, []
+    if described:
+        picture = page.get_pixmap(dpi=config.PAGE_DPI).tobytes("png")
+        title, description = split_description(vision.ask(PAGE_PROMPT.format(text=text), picture), fallback)
+        for line in description:
+            line["text"] = sentence_case(line["text"], keep)
 
-    document = Path(source).stem.replace("-", " ").replace("_", " ")
+    stem = Path(source).stem
+    document = stem.replace("-", " ").replace("_", " ")
     context = f"{document}, page {number} : {title}"
-    base = {"page": number, "source": source, "title": title}
+    base = {"page": number, "source": source, "document": document, "document_id": stem.lower(), "title": title}
     records = []
 
     for kind, lines in (("text", units), ("page", description)):
@@ -259,16 +297,13 @@ def page_records(
             records.append({**base, "type": kind, "content": header + "\n" + "\n".join(chunk["lines"])})
 
     for table in tables:
-        records.append({**base, "type": "table", "content": context + "\n" + table.to_markdown()})
+        records.append({**base, "type": "table", "content": context + "\n" + table_markdown(page, table)})
 
-    for image in page.get_images(full=True):
-        xref, width, height = image[0], image[2], image[3]
-        if xref in seen_images or min(width, height) < config.MIN_IMAGE_SIZE:
-            continue
+    for xref in pictures:
         seen_images.add(xref)
-        path = config.IMAGES_DIR / f"{Path(source).stem}_p{number}_{xref}.jpg"
+        path = config.IMAGES_DIR / f"{stem}_p{number}_{xref}.jpg"
         save_image(doc, xref, path)
-        caption = vision.ask(CAPTION_PROMPT, path.read_bytes()) or "Image de la brochure."
+        caption = vision.ask(CAPTION_PROMPT, path.read_bytes()) or "Image du document."
         records.append({**base, "type": "image", "image": path.name,
                         "content": f"{context}\nImage : {caption}"})
     return records
@@ -284,29 +319,28 @@ def save_image(doc: pymupdf.Document, xref: int, path: Path, max_side: int = 102
     image.save(path, "JPEG", quality=90)
 
 
-def create_collection(client: QdrantClient) -> None:
-    """(Re)create the collection: a dense vector for meaning, a sparse one for words,
+def create_collection(client: QdrantClient, name: str) -> None:
+    """(Re)create a collection: a dense vector for meaning, a sparse one for words,
     and an image vector for pictures."""
-    if client.collection_exists(config.COLLECTION):
-        client.delete_collection(config.COLLECTION)
+    if client.collection_exists(name):
+        client.delete_collection(name)
     client.create_collection(
-        collection_name=config.COLLECTION,
+        collection_name=name,
         vectors_config={
             "text": models.VectorParams(size=config.TEXT_DIM, distance=models.Distance.COSINE),
             "image": models.VectorParams(size=config.IMAGE_DIM, distance=models.Distance.COSINE),
         },
         sparse_vectors_config={"bm25": models.SparseVectorParams(modifier=models.Modifier.IDF)},
     )
-    client.create_payload_index(
-        config.COLLECTION, field_name="page", field_schema=models.PayloadSchemaType.INTEGER
-    )
+    client.create_payload_index(name, field_name="page", field_schema=models.PayloadSchemaType.INTEGER)
 
 
-def run(log: Callable[[str], object] = print) -> int:
-    """Rebuild the collection from every PDF in DATA_DIR and return the number of points."""
-    pdfs = sorted(config.DATA_DIR.glob("*.pdf"))
+def run(assistant: str, log: Callable[[str], object] = print) -> int:
+    """Rebuild the collection of an assistant from its PDFs and return the number of points."""
+    folder = config.DATA_DIR / assistant
+    pdfs = sorted(folder.glob("*.pdf"))
     if not pdfs:
-        raise FileNotFoundError(f"No PDF found in {config.DATA_DIR}")
+        raise FileNotFoundError(f"No PDF found in {folder}")
     config.IMAGES_DIR.mkdir(parents=True, exist_ok=True)
 
     tokenizer = AutoTokenizer.from_pretrained(config.TEXT_MODEL)
@@ -315,13 +349,14 @@ def run(log: Callable[[str], object] = print) -> int:
         return len(tokenizer.encode(text, add_special_tokens=False))
 
     vision = VisionModel(config.VISION_CACHE)
+    describe_all = assistant in config.DESCRIBE_EVERY_PAGE
     records = []
     for pdf in pdfs:
         doc = pymupdf.open(pdf)
         keep = acronyms(doc)
         seen_images: set[int] = set()
         for page in doc:
-            found = page_records(doc, page, pdf.name, vision, count_tokens, seen_images, keep)
+            found = page_records(doc, page, pdf.name, vision, count_tokens, seen_images, keep, describe_all)
             records.extend(found)
             log(f"{pdf.name}, page {page.number + 1}/{len(doc)}: {found[0]['title'] if found else '-'}")
     vision.unload()
@@ -345,11 +380,12 @@ def run(log: Callable[[str], object] = print) -> int:
         points.append(models.PointStruct(id=str(uuid.uuid4()), vector=vector, payload=record))
 
     client = QdrantClient(url=config.QDRANT_URL)
-    create_collection(client)
-    client.upload_points(config.COLLECTION, points=points, batch_size=64)
-    log(f"Stored {len(points)} points in collection '{config.COLLECTION}'")
+    create_collection(client, assistant)
+    client.upload_points(assistant, points=points, batch_size=64)
+    log(f"Stored {len(points)} points in collection '{assistant}'")
     return len(points)
 
 
 if __name__ == "__main__":
-    run()
+    for name in sys.argv[1:] or config.ASSISTANTS:
+        run(name)

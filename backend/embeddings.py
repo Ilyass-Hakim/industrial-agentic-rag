@@ -7,12 +7,12 @@ from sentence_transformers import CrossEncoder, SentenceTransformer
 
 import config
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = config.RETRIEVAL_DEVICE if torch.cuda.is_available() else "cpu"
 
 
 @lru_cache
 def text_model() -> SentenceTransformer:
-    """BGE-M3: a text to a 1024-d vector, in half precision on GPU."""
+    """BGE-M3: a text to a 1024-d vector, in half precision when it runs on the GPU."""
     model = SentenceTransformer(config.TEXT_MODEL, device=DEVICE)
     return model.half() if DEVICE == "cuda" else model
 
