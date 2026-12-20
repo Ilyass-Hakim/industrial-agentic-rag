@@ -38,7 +38,7 @@ def call(name: str, arguments: dict) -> dict:
         result = await client.call_tool(name, arguments)
         text = "\n".join(part.text for part in result.content if getattr(part, "text", None))
         if result.is_error:
-            return {"error": text}
+            return {"error": text.removeprefix(f"Error executing tool {name}: ")}
         try:
             return json.loads(text)
         except json.JSONDecodeError:

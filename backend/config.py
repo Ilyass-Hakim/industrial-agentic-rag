@@ -15,11 +15,15 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}
 PROMPT_FILES = {"safedoc": "safedoc.v3.yaml", "maintidoc": "maintidoc.v3.yaml"}
-AGENT_PROMPT_FILE = "agent.v2.yaml"
+AGENT_PROMPT_FILE = "agent.v3.yaml"
+CHECKPOINTS_DB = DATA_DIR / "checkpoints.db"
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")
 MCP_TOKEN = os.getenv("MCP_TOKEN", "")
+APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
+APPROVAL_TTL_SECONDS = 600
+LOCAL_USER = os.getenv("LOCAL_USER", "demo")
 
 TEXT_MODEL = os.getenv("TEXT_MODEL", "BAAI/bge-m3")
 TEXT_DIM = 1024
@@ -51,6 +55,7 @@ READ_TOOLS = {
     "safedoc": ("get_safety_sheet", "check_storage_compatibility", "get_pictogram"),
     "maintidoc": ("get_equipment_history", "get_open_tickets"),
 }
+WRITE_TOOLS = {"safedoc": "report_incident", "maintidoc": "create_ticket"}
 MAX_MODEL_CALLS = 6
 MAX_TOOL_CALLS = 3
 MAX_EXTRA_SEARCHES = 2

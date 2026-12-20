@@ -4,6 +4,8 @@ Usage, from the repository root with the backend environment active:
     python evaluation/run_agent.py [--url http://localhost:8000] [--only M04,S01]
 
 Each scenario checks the status, the cited sources and words that the answer must or must not contain.
+A scenario with "decide" then approves or rejects the proposed action and checks the result under "after";
+approved scenarios create real records in the MCP database (mcp_server/data/plant.db).
 The full answers and timings are written to evaluation/results/.
 """
 
@@ -33,6 +35,13 @@ def ask(url: str, question: str, assistant: str) -> tuple[dict, float]:
     with urllib.request.urlopen(urllib.request.Request(f"{url}/chat", data=body), timeout=300) as response:
         data = json.loads(response.read())
     return data, time.perf_counter() - started
+
+
+def decide(url: str, approval_id: str, approved: bool) -> dict:
+    request = urllib.request.Request(f"{url}/approvals/{approval_id}", data=json.dumps({"approved": approved}).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return json.loads(response.read())
 
 
 def label(citation: dict) -> str:
@@ -77,8 +86,13 @@ def main() -> None:
         try:
             data, seconds = ask(args.url, scenario["question"], scenario["assistant"])
             problems = check(scenario.get("expect", {}), data)
+            after = None
+            if scenario.get("decide") and data.get("proposed_action"):
+                after = decide(args.url, data["proposed_action"]["approval_id"], scenario["decide"] == "approve")
+                problems += [f"after decision: {problem}" for problem in check(scenario.get("after", {}), after)]
         except Exception as error:
-            data, seconds, problems = {"status": "error", "answer": str(error)}, 0.0, [f"request failed: {error}"]
+            data, seconds, after = {"status": "error", "answer": str(error)}, 0.0, None
+            problems = [f"request failed: {error}"]
         results.append({
             "id": scenario["id"],
             "assistant": scenario["assistant"],
@@ -90,6 +104,8 @@ def main() -> None:
             "answer": data.get("answer", ""),
             "citations": [label(citation) for citation in data.get("citations", [])],
             "uncertainties": data.get("uncertainties", []),
+            "proposed_action": data.get("proposed_action"),
+            "after_decision": after and {"status": after["status"], "answer": after["answer"]},
             "prompt_version": data.get("prompt_version"),
         })
         verdict = "PASS" if not problems else "FAIL"

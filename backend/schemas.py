@@ -16,6 +16,28 @@ class ModelAnswer(BaseModel):
     uncertainties: list[str] = Field(default_factory=list)
 
 
+class TicketDraft(BaseModel):
+    """Arguments of create_ticket, drafted by the model for a person to approve."""
+
+    equipment_id: str
+    title: str
+    description: str
+    sources: list[int] = Field(default_factory=list)
+
+
+class IncidentDraft(BaseModel):
+    """Arguments of report_incident, drafted by the model for a person to approve."""
+
+    location: str
+    description: str
+    severity: int = Field(ge=1, le=3)
+    sources: list[int] = Field(default_factory=list)
+
+
+class Decision(BaseModel):
+    approved: bool
+
+
 class Citation(BaseModel):
     document_id: str
     document: str

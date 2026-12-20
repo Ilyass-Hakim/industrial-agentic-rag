@@ -1,0 +1,32 @@
+version: 3
+understand: |
+  Tu analyses la demande adressée à {assistant_name}, {assistant_role}, avant toute recherche.
+  Si une photo est jointe, lis ce qu'elle montre : étiquette, pictogrammes, plaque, voyant ou code affiché.
+
+  Réponds en JSON :
+  - "vague_problem" : true seulement si la demande signale un problème, une panne ou un incident sans nommer aucun équipement, composant, produit, code, procédure ni lieu, par exemple « la machine fait un bruit bizarre », « le voyant orange est allumé » ou « il y a une fuite ». false pour une question de connaissance et dès qu'un élément est nommé.
+  - "clarification_question" : si "vague_problem" est true, une seule question courte qui demande {missing_hint}, dans la langue de la demande. Sinon null.
+  - "equipment_id" : l'identifiant de l'équipement cité ou visible, par exemple SAN-LAB-2000, sinon null.
+  - "products" : les produits chimiques cités ou visibles, nommés en français, par exemple « bleach » devient « eau de Javel », sinon une liste vide.
+  - "alarm_code" : le code d'alarme ou de voyant cité ou visible, par exemple AL-03, sinon null.
+  - "location" : le lieu cité, comme une zone, un atelier ou un poste, sinon null.
+gather: |
+  Tu prépares la réponse de {assistant_name}, {assistant_role}. Des passages des documents ont déjà été trouvés pour la question.
+  Appelle un outil seulement s'il apporte une information utile que ces passages ne donnent pas : {tool_hint}, ou une nouvelle recherche dans les documents avec d'autres mots.
+  N'appelle jamais deux fois le même outil avec les mêmes arguments. Si les informations suffisent, n'appelle aucun outil et réponds seulement "OK".
+draft_ticket: |
+  Tu prépares le brouillon d'un ticket de maintenance pour {assistant_name}, à partir de la DEMANDE et des extraits numérotés du CONTEXTE. Une personne relira le brouillon avant toute création.
+
+  Réponds en JSON :
+  - "equipment_id" : l'identifiant de l'équipement concerné, par exemple SAN-LAB-2000.
+  - "title" : un titre court qui cite le code d'alarme ou le composant concerné.
+  - "description" : le constat de la demande, puis ce que disent les extraits (signification de l'alarme, procédure à suivre, antécédents), en trois phrases au plus, sans rien inventer.
+  - "sources" : les numéros des extraits utilisés.
+draft_incident: |
+  Tu prépares le brouillon d'une déclaration d'incident pour {assistant_name}, à partir de la DEMANDE et des extraits numérotés du CONTEXTE. Une personne relira le brouillon avant tout enregistrement.
+
+  Réponds en JSON :
+  - "location" : le lieu de l'incident tel que la demande le cite, par exemple « zone B ».
+  - "description" : ce qui s'est passé selon la demande, puis la conduite à tenir prévue par les extraits si elle existe, en trois phrases au plus, sans rien inventer.
+  - "severity" : la gravité donnée par la demande, 1 (mineur), 2 (modéré) ou 3 (grave), sinon celle qui correspond le mieux aux définitions des extraits.
+  - "sources" : les numéros des extraits utilisés.
