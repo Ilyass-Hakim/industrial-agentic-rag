@@ -23,7 +23,9 @@ MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")
 MCP_TOKEN = os.getenv("MCP_TOKEN", "")
 APPROVAL_SECRET = os.getenv("APPROVAL_SECRET", "")
 APPROVAL_TTL_SECONDS = 600
-LOCAL_USER = os.getenv("LOCAL_USER", "demo")
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+AUTH_DISABLED = os.getenv("AUTH_DISABLED", "").lower() in ("1", "true", "yes")
+LOCAL_ROLE = os.getenv("LOCAL_ROLE", "technician")
 
 TEXT_MODEL = os.getenv("TEXT_MODEL", "BAAI/bge-m3")
 TEXT_DIM = 1024
@@ -56,6 +58,11 @@ READ_TOOLS = {
     "maintidoc": ("get_equipment_history", "get_open_tickets"),
 }
 WRITE_TOOLS = {"safedoc": "report_incident", "maintidoc": "create_ticket"}
+
+ROLE_LABELS = {"operator": "opérateur", "technician": "technicien de maintenance",
+               "safety_manager": "responsable sécurité"}
+ASSISTANT_ROLES = {"safedoc": ("operator", "technician", "safety_manager"), "maintidoc": ("technician",)}
+APPROVER_ROLES = {"create_ticket": (), "report_incident": ("safety_manager",)}
 MAX_MODEL_CALLS = 6
 MAX_TOOL_CALLS = 3
 MAX_EXTRA_SEARCHES = 2

@@ -138,10 +138,11 @@ class _ChatPageState extends State<ChatPage> {
         _waiting = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            "Le serveur ne répond pas. Vérifiez qu'il est lancé, "
-            'et son adresse dans Paramètres.',
+            error is ApiException
+                ? error.message
+                : "Le serveur ne répond pas. Vérifiez qu'il est lancé, et son adresse dans Paramètres.",
           ),
         ),
       );

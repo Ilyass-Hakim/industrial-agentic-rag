@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../data/assistants.dart';
 import 'app_settings.dart';
@@ -53,12 +54,38 @@ class ChatReply {
   final List<ChatSource> sources;
 }
 
+/// An error the API explains, such as an expired session or a refused access.
+class ApiException implements Exception {
+  const ApiException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Client of the SmartPlant back-end API.
 class ChatApi {
   ChatApi._();
 
   /// Address set in the settings, or the default one.
   static String get baseUrl => appSettings.serverUrl;
+
+  /// The session token of the signed-in user, which the API checks on every request.
+  static Map<String, String> get _authorization {
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    return token == null ? const {} : {'Authorization': 'Bearer $token'};
+  }
+
+  /// The message the API gives with an error, when it gives one.
+  static String? _detail(http.Response response) {
+    try {
+      final detail = (jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>)['detail'];
+      return detail is String ? detail : null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Full address of an image served by the API, such as /images/x.jpg.
   static String imageUrl(String path) => '$baseUrl$path';
@@ -67,7 +94,8 @@ class ChatApi {
   static Future<ChatReply> ask(String question, {required Assistant assistant, XFile? photo}) async {
     final request = http.MultipartRequest('POST', Uri.parse('$baseUrl/chat'))
       ..fields['question'] = question
-      ..fields['assistant'] = assistant.name;
+      ..fields['assistant'] = assistant.name
+      ..headers.addAll(_authorization);
     if (photo != null) {
       request.files.add(http.MultipartFile.fromBytes(
         'photo',
@@ -80,7 +108,7 @@ class ChatApi {
       await request.send().timeout(const Duration(minutes: 2)),
     );
     if (response.statusCode != 200) {
-      throw Exception('Server error ${response.statusCode}');
+      throw ApiException(_detail(response) ?? 'Erreur du serveur (${response.statusCode}).');
     }
     final json = jsonDecode(utf8.decode(response.bodyBytes));
     return ChatReply.fromJson(json as Map<String, dynamic>);

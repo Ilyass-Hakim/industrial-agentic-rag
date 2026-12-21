@@ -2,13 +2,16 @@
 
 check_access -> understand -> gather -> compose
                                      -> draft -> await_approval -> execute
-  - check_access refuses requests that try to change the rules;
+  - check_access refuses a role that may not use the assistant, and requests that try to change the rules;
   - understand reads the question and the photo, and asks one question back when the request is too vague;
   - gather searches the documents, then lets the model call read-only plant tools, within budgets;
   - compose writes the JSON answer and checks its citations;
   - draft prepares a ticket or an incident report when the request asks for one;
   - await_approval pauses the graph until a person decides, with the state kept in SQLite;
   - execute signs the approval and calls the MCP tool, which checks the signature.
+
+Access rules follow the site rules (Reglement de securite du site, p. 1): MaintiDoc is for maintenance technicians;
+an action is approved by the person who asked for it, and a safety manager may also approve incident reports.
 """
 
 import json
@@ -93,6 +96,7 @@ class Understanding(BaseModel):
 
 class AgentState(TypedDict, total=False):
     request_id: str
+    user: dict
     question: str
     assistant: str
     photo: bytes | None
@@ -125,6 +129,10 @@ def out_of_budget(state: AgentState) -> bool:
 
 
 def check_access(state: AgentState) -> dict:
+    role, assistant = state["user"]["role"], state["assistant"]
+    if role not in config.ASSISTANT_ROLES[assistant]:
+        return finish(state, "refused", f"Votre rôle ({config.ROLE_LABELS[role]}) ne donne pas accès à "
+                                        f"{PROFILES[assistant][0]}. Demandez l'accès à un administrateur.")
     if security.looks_like_injection(state["question"]):
         return finish(state, "refused", "Cette demande ne peut pas être traitée : elle tente de modifier "
                                         "les règles de l'assistant ou de contourner une validation.")
@@ -336,18 +344,26 @@ def thread(request_id: str) -> dict:
     return {"configurable": {"thread_id": request_id}}
 
 
-def run(question: str, assistant: str, photo: bytes | None = None) -> ChatResponse:
+def run(question: str, assistant: str, user: dict, photo: bytes | None = None) -> ChatResponse:
     request_id = uuid.uuid4().hex
     state = workflow.invoke(
-        {"request_id": request_id, "question": question, "assistant": assistant, "photo": photo},
+        {"request_id": request_id, "user": user, "question": question, "assistant": assistant, "photo": photo},
         thread(request_id),
     )
     return ChatResponse(**state["response"])
 
 
-def decide(approval_id: str, approved: bool, user: str) -> ChatResponse:
-    """Resume a paused request with a person's decision. Raises LookupError when nothing waits under this id."""
-    if not workflow.get_state(thread(approval_id)).interrupts:
+def decide(approval_id: str, approved: bool, user: dict) -> ChatResponse:
+    """Resume a paused request with a person's decision.
+
+    Raises LookupError when nothing waits under this id, and PermissionError when this user may not decide.
+    """
+    snapshot = workflow.get_state(thread(approval_id))
+    if not snapshot.interrupts:
         raise LookupError(approval_id)
-    state = workflow.invoke(Command(resume={"approved": approved, "user": user}), thread(approval_id))
+    tool = snapshot.values["proposed_action"]["tool"]
+    if user["id"] != snapshot.values["user"]["id"] and user["role"] not in config.APPROVER_ROLES[tool]:
+        raise PermissionError(tool)
+    decision = {"approved": approved, "user": user["email"] or user["id"]}
+    state = workflow.invoke(Command(resume=decision), thread(approval_id))
     return ChatResponse(**state["response"])

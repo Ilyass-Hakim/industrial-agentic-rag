@@ -1,16 +1,18 @@
 """Run the agent scenarios against the running API and report what passed.
 
 Usage, from the repository root with the backend environment active:
-    python evaluation/run_agent.py [--url http://localhost:8000] [--only M04,S01]
+    python evaluation/run_agent.py [--url http://localhost:8000] [--only M04,S01] [--token <access token>]
 
-Each scenario checks the status, the cited sources and words that the answer must or must not contain.
-A scenario with "decide" then approves or rejects the proposed action and checks the result under "after";
-approved scenarios create real records in the MCP database (mcp_server/data/plant.db).
+The API needs the Supabase access token of a technician (--token or SMARTPLANT_TOKEN), unless it runs with
+AUTH_DISABLED=true. Each scenario checks the status, the cited sources and words that the answer must or must
+not contain. A scenario with "decide" then approves or rejects the proposed action and checks the result under
+"after"; approved scenarios create real records in the MCP database (mcp_server/data/plant.db).
 The full answers and timings are written to evaluation/results/.
 """
 
 import argparse
 import json
+import os
 import time
 import unicodedata
 import urllib.parse
@@ -21,6 +23,7 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
+HEADERS: dict[str, str] = {}
 
 
 def plain(text: str) -> str:
@@ -32,14 +35,15 @@ def plain(text: str) -> str:
 def ask(url: str, question: str, assistant: str) -> tuple[dict, float]:
     body = urllib.parse.urlencode({"question": question, "assistant": assistant}).encode()
     started = time.perf_counter()
-    with urllib.request.urlopen(urllib.request.Request(f"{url}/chat", data=body), timeout=300) as response:
+    request = urllib.request.Request(f"{url}/chat", data=body, headers=HEADERS)
+    with urllib.request.urlopen(request, timeout=300) as response:
         data = json.loads(response.read())
     return data, time.perf_counter() - started
 
 
 def decide(url: str, approval_id: str, approved: bool) -> dict:
     request = urllib.request.Request(f"{url}/approvals/{approval_id}", data=json.dumps({"approved": approved}).encode(),
-                                     headers={"Content-Type": "application/json"})
+                                     headers={**HEADERS, "Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=300) as response:
         return json.loads(response.read())
 
@@ -74,7 +78,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--url", default="http://localhost:8000")
     parser.add_argument("--only", default="", help="comma-separated scenario ids")
+    parser.add_argument("--token", default=os.getenv("SMARTPLANT_TOKEN", ""), help="Supabase access token")
     args = parser.parse_args()
+    if args.token:
+        HEADERS["Authorization"] = f"Bearer {args.token}"
 
     scenarios = yaml.safe_load((HERE / "agent_scenarios.yaml").read_text(encoding="utf-8"))["scenarios"]
     if args.only:
