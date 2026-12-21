@@ -7,7 +7,19 @@ import 'supabase_config.dart';
 
 /// A visitor account, stored by Supabase Auth.
 class UserAccount {
-  const UserAccount({required this.id, required this.name, required this.email, this.avatarUrl});
+  const UserAccount({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.avatarUrl,
+    this.role = 'operator',
+  });
+
+  static const roleLabels = {
+    'operator': 'Opérateur',
+    'technician': 'Technicien de maintenance',
+    'safety_manager': 'Responsable sécurité',
+  };
 
   factory UserAccount.fromUser(User user) {
     final email = user.email ?? '';
@@ -17,6 +29,7 @@ class UserAccount {
       name: name.isEmpty ? email.split('@').first : name,
       email: email,
       avatarUrl: user.userMetadata?['avatar_url'] as String?,
+      role: roleLabels.containsKey(user.appMetadata['role']) ? user.appMetadata['role'] as String : 'operator',
     );
   }
 
@@ -24,6 +37,11 @@ class UserAccount {
   final String name;
   final String email;
   final String? avatarUrl;
+
+  /// The SmartPlant role, set by an administrator in Supabase: operator, technician or safety_manager.
+  final String role;
+
+  String get roleLabel => roleLabels[role]!;
 
   String get firstName => name.split(' ').first;
 

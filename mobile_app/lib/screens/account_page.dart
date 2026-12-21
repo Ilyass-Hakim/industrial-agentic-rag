@@ -96,6 +96,8 @@ class AccountPage extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: mono(size: 12, color: c.muted),
                                   ),
+                                  const SizedBox(height: 8),
+                                  Tag('Rôle : ${user.roleLabel}'),
                                 ],
                               ),
                             ),

@@ -15,7 +15,20 @@ class ChatMessage {
     this.sources = const [],
     this.photo,
     this.hasPhoto = false,
+    this.status = 'answered',
+    this.uncertainties = const [],
+    this.action,
+    this.decision,
   });
+
+  factory ChatMessage.reply(ChatReply reply) => ChatMessage(
+        text: reply.answer,
+        fromUser: false,
+        sources: reply.sources,
+        status: reply.status,
+        uncertainties: reply.uncertainties,
+        action: reply.action,
+      );
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
         text: json['text'] as String,
@@ -24,11 +37,36 @@ class ChatMessage {
         sources: ((json['sources'] as List?) ?? const [])
             .map((source) => ChatSource.fromJson(source as Map<String, dynamic>))
             .toList(),
+        status: json['status'] as String? ?? 'answered',
+        uncertainties: List<String>.from((json['uncertainties'] as List?) ?? const []),
+        action: json['action'] == null ? null : ProposedAction.fromJson(json['action'] as Map<String, dynamic>),
+        decision: json['decision'] as String?,
       );
 
   final String text;
   final bool fromUser;
   final List<ChatSource> sources;
+
+  /// What the API said of the answer, as in [ChatReply.status].
+  final String status;
+  final List<String> uncertainties;
+
+  /// The action waiting for the user's approval.
+  final ProposedAction? action;
+
+  /// "approved" or "rejected", once the user decided on [action].
+  final String? decision;
+
+  /// The same message, once the user approved or rejected its action.
+  ChatMessage decided({required bool approved}) => ChatMessage(
+        text: text,
+        fromUser: fromUser,
+        sources: sources,
+        status: status,
+        uncertainties: uncertainties,
+        action: action,
+        decision: approved ? 'approved' : 'rejected',
+      );
 
   /// The photo sent with the question. Kept in memory only, not saved.
   final Uint8List? photo;
@@ -39,6 +77,10 @@ class ChatMessage {
         'fromUser': fromUser,
         'hasPhoto': hasPhoto || photo != null,
         'sources': sources.map((source) => source.toJson()).toList(),
+        'status': status,
+        'uncertainties': uncertainties,
+        if (action != null) 'action': action!.toJson(),
+        if (decision != null) 'decision': decision,
       };
 }
 

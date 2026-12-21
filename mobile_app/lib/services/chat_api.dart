@@ -39,12 +39,43 @@ class ChatSource {
       };
 }
 
-/// The answer of an assistant and the checked sources it cites.
+/// An action the assistant prepared, such as a ticket, that waits for the user's approval.
+class ProposedAction {
+  const ProposedAction({required this.approvalId, required this.tool, required this.arguments});
+
+  factory ProposedAction.fromJson(Map<String, dynamic> json) => ProposedAction(
+        approvalId: json['approval_id'] as String,
+        tool: json['tool'] as String,
+        arguments: Map<String, dynamic>.from(json['arguments'] as Map),
+      );
+
+  final String approvalId;
+  final String tool;
+  final Map<String, dynamic> arguments;
+
+  String get title => tool == 'create_ticket' ? 'Ticket de maintenance' : "Déclaration d'incident";
+
+  Map<String, dynamic> toJson() => {'approval_id': approvalId, 'tool': tool, 'arguments': arguments};
+}
+
+/// The answer of an assistant: its status, the checked sources it cites, what it is unsure of,
+/// and the action it prepared when it waits for an approval.
 class ChatReply {
-  const ChatReply({required this.answer, required this.sources});
+  const ChatReply({
+    required this.answer,
+    required this.sources,
+    this.status = 'answered',
+    this.uncertainties = const [],
+    this.action,
+  });
 
   factory ChatReply.fromJson(Map<String, dynamic> json) => ChatReply(
         answer: json['answer'] as String,
+        status: json['status'] as String? ?? 'answered',
+        uncertainties: List<String>.from((json['uncertainties'] as List?) ?? const []),
+        action: json['proposed_action'] == null
+            ? null
+            : ProposedAction.fromJson(json['proposed_action'] as Map<String, dynamic>),
         sources: ((json['citations'] ?? json['sources'] ?? const []) as List)
             .map((source) => ChatSource.fromJson(source as Map<String, dynamic>))
             .toList(),
@@ -52,6 +83,11 @@ class ChatReply {
 
   final String answer;
   final List<ChatSource> sources;
+
+  /// answered, not_found, clarification_needed, approval_required or refused.
+  final String status;
+  final List<String> uncertainties;
+  final ProposedAction? action;
 }
 
 /// An error the API explains, such as an expired session or a refused access.
@@ -107,11 +143,26 @@ class ChatApi {
     final response = await http.Response.fromStream(
       await request.send().timeout(const Duration(minutes: 2)),
     );
+    return _reply(response);
+  }
+
+  /// Approves or rejects an action the assistant prepared, and returns what was done.
+  static Future<ChatReply> decide(String approvalId, {required bool approved}) async {
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl/approvals/$approvalId'),
+          headers: {..._authorization, 'Content-Type': 'application/json'},
+          body: jsonEncode({'approved': approved}),
+        )
+        .timeout(const Duration(minutes: 1));
+    return _reply(response);
+  }
+
+  static ChatReply _reply(http.Response response) {
     if (response.statusCode != 200) {
       throw ApiException(_detail(response) ?? 'Erreur du serveur (${response.statusCode}).');
     }
-    final json = jsonDecode(utf8.decode(response.bodyBytes));
-    return ChatReply.fromJson(json as Map<String, dynamic>);
+    return ChatReply.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
   }
 
   /// True when the API answers on /health at the given address.

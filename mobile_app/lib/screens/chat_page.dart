@@ -48,6 +48,9 @@ class _ChatPageState extends State<ChatPage> {
   Uint8List? _photoBytes;
   bool _waiting = false;
   bool _listening = false;
+
+  /// The approval id of the action being approved or rejected.
+  String? _deciding;
   String _textBeforeListening = '';
 
   List<ChatMessage> get _messages => _conversation.messages;
@@ -122,7 +125,7 @@ class _ChatPageState extends State<ChatPage> {
 
     try {
       final reply = await ChatApi.ask(question, assistant: conversation.assistant, photo: photo);
-      conversation.messages.add(ChatMessage(text: reply.answer, fromUser: false, sources: reply.sources));
+      conversation.messages.add(ChatMessage.reply(reply));
       await chatHistory.save(conversation);
       if (!mounted) return;
       setState(() => _waiting = false);
@@ -137,17 +140,36 @@ class _ChatPageState extends State<ChatPage> {
         _photoBytes = photoBytes;
         _waiting = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is ApiException
-                ? error.message
-                : "Le serveur ne répond pas. Vérifiez qu'il est lancé, et son adresse dans Paramètres.",
-          ),
-        ),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_errorText(error))));
     }
   }
+
+  /// Sends the user's decision on an action the assistant prepared, then shows what was done.
+  Future<void> _decide(ChatMessage message, {required bool approved}) async {
+    final action = message.action;
+    if (action == null || _deciding != null) return;
+    final conversation = _conversation;
+    setState(() => _deciding = action.approvalId);
+    try {
+      final reply = await ChatApi.decide(action.approvalId, approved: approved);
+      final index = conversation.messages.indexOf(message);
+      if (index >= 0) conversation.messages[index] = message.decided(approved: approved);
+      conversation.messages.add(ChatMessage.reply(reply));
+      await chatHistory.save(conversation);
+      if (!mounted) return;
+      setState(() => _deciding = null);
+      _scrollToBottom();
+    } catch (error) {
+      debugPrint('Decision failed: $error');
+      if (!mounted) return;
+      setState(() => _deciding = null);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_errorText(error))));
+    }
+  }
+
+  String _errorText(Object error) => error is ApiException
+      ? error.message
+      : "Le serveur ne répond pas. Vérifiez qu'il est lancé, et son adresse dans Paramètres.";
 
   void _onSpeechStatus(String status) {
     final stopped = status == SpeechToText.doneStatus || status == SpeechToText.notListeningStatus;
@@ -365,11 +387,32 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  /// What kind of answer it is, shown above it.
+  String _answerLabel(ChatMessage message, int citations) => switch (message.status) {
+        'refused' => 'Demande refusée',
+        'clarification_needed' => 'Précision demandée',
+        'not_found' => 'Absent des documents',
+        'approval_required' => 'Brouillon à valider',
+        _ => citations == 0
+            ? 'Réponse'
+            : 'Réponse, $citations source${citations > 1 ? 's' : ''} citée${citations > 1 ? 's' : ''}',
+      };
+
   Widget _answer(ChatMessage message) {
     final citations = {for (final source in message.sources) source.label}.toList();
     final pictures = message.sources.take(3).where((source) => source.imageUrl != null).toList();
     final theme = Theme.of(context);
     final c = context.colors;
+    final action = message.action;
+    final body = MarkdownBody(
+      data: message.text,
+      styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
+        p: TextStyle(fontSize: 15.5, height: 1.5, color: c.text),
+        listBullet: TextStyle(fontSize: 15.5, color: c.text),
+        strong: TextStyle(fontWeight: FontWeight.w700, color: c.text),
+        a: TextStyle(color: c.text, decoration: TextDecoration.underline),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -379,23 +422,51 @@ class _ChatPageState extends State<ChatPage> {
             AssistantSign(_conversation.assistant, size: 20),
             const SizedBox(width: 8),
             Text(
-              citations.isEmpty
-                  ? 'Réponse'
-                  : 'Réponse, ${citations.length} source${citations.length > 1 ? 's' : ''} citée${citations.length > 1 ? 's' : ''}',
-              style: TextStyle(fontSize: 12.5, color: c.muted),
+              _answerLabel(message, citations.length),
+              style: TextStyle(fontSize: 12.5, color: message.status == 'refused' ? c.danger : c.muted),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        MarkdownBody(
-          data: message.text,
-          styleSheet: MarkdownStyleSheet.fromTheme(theme).copyWith(
-            p: TextStyle(fontSize: 15.5, height: 1.5, color: c.text),
-            listBullet: TextStyle(fontSize: 15.5, color: c.text),
-            strong: TextStyle(fontWeight: FontWeight.w700, color: c.text),
-            a: TextStyle(color: c.text, decoration: TextDecoration.underline),
+        if (action != null)
+          _ApprovalCard(
+            action: action,
+            decision: message.decision,
+            busy: _deciding == action.approvalId,
+            onDecide: (approved) => _decide(message, approved: approved),
+          )
+        else if (message.status == 'refused')
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(border: Border.all(color: c.danger, width: 2)),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.block_rounded, color: c.danger),
+                const SizedBox(width: 10),
+                Expanded(child: body),
+              ],
+            ),
+          )
+        else
+          body,
+        if (message.uncertainties.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            color: c.surface,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Incertitudes', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted)),
+                const SizedBox(height: 4),
+                for (final item in message.uncertainties)
+                  Text('• $item', style: TextStyle(fontSize: 13.5, height: 1.4, color: c.textSoft)),
+              ],
+            ),
           ),
-        ),
+        ],
         for (final picture in pictures)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -518,6 +589,87 @@ class _ChatPageState extends State<ChatPage> {
             _SendButton(onPressed: _waiting ? null : () => _send()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A draft the assistant prepared, such as a ticket, with the buttons to approve or reject it.
+class _ApprovalCard extends StatelessWidget {
+  const _ApprovalCard({required this.action, required this.decision, required this.busy, required this.onDecide});
+
+  final ProposedAction action;
+  final String? decision;
+  final bool busy;
+  final ValueChanged<bool> onDecide;
+
+  static const _labels = {
+    'equipment_id': 'Équipement',
+    'title': 'Titre',
+    'location': 'Lieu',
+    'severity': 'Gravité',
+    'description': 'Description',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: c.edge, width: 2)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const HazardStripe(height: 8),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(action.title, style: condensed(20, weight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                for (final entry in action.arguments.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _labels[entry.key] ?? entry.key,
+                          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: c.muted),
+                        ),
+                        const SizedBox(height: 2),
+                        Text('${entry.value}', style: TextStyle(fontSize: 15, height: 1.4, color: c.text)),
+                      ],
+                    ),
+                  ),
+                if (decision == null) ...[
+                  Text("Rien n'est enregistré sans votre accord.", style: TextStyle(fontSize: 13, color: c.muted)),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: busy ? null : () => onDecide(true),
+                          icon: const Icon(Icons.check_rounded),
+                          label: const Text('Approuver'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: busy ? null : () => onDecide(false),
+                          icon: const Icon(Icons.close_rounded),
+                          label: const Text('Refuser'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ] else
+                  Tag(decision == 'approved' ? 'Approuvé' : 'Refusé', highlight: decision == 'approved'),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
