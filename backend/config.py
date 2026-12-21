@@ -19,7 +19,7 @@ DESCRIBE_EVERY_PAGE = {"maintidoc"}
 EXCLUDED_SECTIONS = ("Jeu de questions",)
 PROMPT_FILES = {"safedoc": "safedoc.v3.yaml", "maintidoc": "maintidoc.v3.yaml"}
 AGENT_PROMPT_FILE = "agent.v3.yaml"
-CHECKPOINTS_DB = DATA_DIR / "checkpoints.db"
+CHECKPOINTS_DB = Path(os.getenv("CHECKPOINTS_DB", DATA_DIR / "checkpoints.db"))
 
 QDRANT_URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8001/mcp")

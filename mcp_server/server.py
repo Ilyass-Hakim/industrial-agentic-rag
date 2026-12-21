@@ -2,6 +2,7 @@
 
 Run: python mcp_server/server.py  (endpoint http://127.0.0.1:8001/mcp)
 Every request needs the header "Authorization: Bearer <MCP_TOKEN>".
+On 127.0.0.1 the Host header must also be local. In Docker it listens on 0.0.0.0 and only the compose network reaches it.
 """
 
 import os
@@ -80,7 +81,8 @@ class RequireToken:
         await self.app(scope, receive, send)
 
 
-app = RequireToken(mcp.streamable_http_app(), os.environ["MCP_TOKEN"])
+HOST = os.getenv("MCP_HOST", "127.0.0.1")
+app = RequireToken(mcp.streamable_http_app(host=HOST), os.environ["MCP_TOKEN"])
 
 if __name__ == "__main__":
-    uvicorn.run(app, host=os.getenv("MCP_HOST", "127.0.0.1"), port=int(os.getenv("MCP_PORT", "8001")))
+    uvicorn.run(app, host=HOST, port=int(os.getenv("MCP_PORT", "8001")))

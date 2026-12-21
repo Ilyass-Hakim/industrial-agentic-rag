@@ -9,5 +9,45 @@ services:
       - qdrant_data:/qdrant/storage
     restart: unless-stopped
 
+  mcp:
+    build: ./mcp_server
+    container_name: smartplant-mcp
+    env_file: .env
+    volumes:
+      - plant_data:/app/mcp_server/data
+    restart: unless-stopped
+
+  api:
+    build: ./backend
+    container_name: smartplant-api
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      MCP_URL: http://mcp:8001/mcp
+      OLLAMA_HOST: http://host.docker.internal:11434
+      CHECKPOINTS_DB: /app/state/checkpoints.db
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/data:/app/backend/data
+      - ./mlruns:/app/mlruns
+      - agent_state:/app/state
+      - models:/home/app/.cache/huggingface
+    depends_on:
+      - qdrant
+      - mcp
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10m
+      retries: 3
+    restart: unless-stopped
+
 volumes:
   qdrant_data:
+  plant_data:
+  agent_state:
+  models:
