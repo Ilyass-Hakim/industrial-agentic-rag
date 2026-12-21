@@ -14,6 +14,7 @@ PROMPTS_DIR = BASE_DIR / "prompts"
 
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}
+EXCLUDED_SECTIONS = ("Jeu de questions",)
 PROMPT_FILES = {"safedoc": "safedoc.v3.yaml", "maintidoc": "maintidoc.v3.yaml"}
 AGENT_PROMPT_FILE = "agent.v3.yaml"
 CHECKPOINTS_DB = DATA_DIR / "checkpoints.db"

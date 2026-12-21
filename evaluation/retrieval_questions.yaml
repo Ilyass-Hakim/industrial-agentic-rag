@@ -1,0 +1,156 @@
+version: 1
+documents:
+  manuel: manuel_maintenance_san_lab_2000
+  reglement: reglement_securite_du_site
+  acetone: fds_acetone
+  javel: fds_hypochlorite_de_sodium
+  pictogrammes: inrs_ed4406_pictogrammes_de_danger
+  labo: inrs_ed6015_stockage_des_produits_chimiques
+  stocker: inrs_ed6455_bien_stocker_les_produits_chimiques
+questions:
+  - {id: M01, assistant: maintidoc, question: "Quel est le rôle des deux fabrics ?", relevant: [manuel:2, manuel:3]}
+  - {id: M02, assistant: maintidoc, question: "Où intervient le zoning ?", relevant: [manuel:3, manuel:2]}
+  - {id: M03, assistant: maintidoc, question: "Que signifie MPIO ?", relevant: [manuel:3]}
+  - {id: M04, assistant: maintidoc, question: "Le disque B03 a-t-il un antécédent ?", relevant: [manuel:7, manuel:4]}
+  - {id: M05, assistant: maintidoc, question: "Quel est le sens de AL-01 ?", relevant: [manuel:5]}
+  - {id: M06, assistant: maintidoc, question: "Le voyant orange permet-il un diagnostic certain ?", relevant: [manuel:5]}
+  - {id: M07, assistant: maintidoc, question: "Que faut-il vérifier avant un ticket ?", relevant: [manuel:6]}
+  - {id: M08, assistant: maintidoc, question: "Qui doit approuver la création du ticket ?", relevant: [manuel:6]}
+  - {id: M09, assistant: maintidoc, question: "Quelle procédure correspond à une perte de chemin ?", relevant: [manuel:3, manuel:5]}
+  - {id: M10, assistant: maintidoc, question: "Peut-on déclencher un failover depuis MaintiDoc ?", relevant: [manuel:6]}
+  - {id: M11, assistant: maintidoc, question: "Quelle alerte touche la capacité ?", relevant: [manuel:5]}
+  - {id: M12, assistant: maintidoc, question: "Quels éléments retrouve-t-on dans le ticket exemple ?", relevant: [manuel:7]}
+  - {id: M13, assistant: maintidoc, question: "Combien de contrôleurs possède la baie SAN-LAB 2000 ?", relevant: [manuel:2]}
+  - {id: M14, assistant: maintidoc, question: "Sous quelle forme le stockage est-il exposé aux hôtes ?", relevant: [manuel:2, manuel:3]}
+  - {id: M15, assistant: maintidoc, question: "Que faut-il vérifier avant une action qui modifie l'environnement ?", relevant: [manuel:2]}
+  - {id: M16, assistant: maintidoc, question: "Le manuel donne-t-il une procédure de remplacement à chaud d'un disque ?", relevant: [manuel:2, manuel:4]}
+  - {id: M17, assistant: maintidoc, question: "Qu'est-ce qu'un WWPN ?", relevant: [manuel:3]}
+  - {id: M18, assistant: maintidoc, question: "À quoi sert le LUN masking ?", relevant: [manuel:3]}
+  - {id: M19, assistant: maintidoc, question: "Qu'est-ce qu'une HBA ?", relevant: [manuel:3]}
+  - {id: M20, assistant: maintidoc, question: "Quelles sont les étapes du contrôle non intrusif après une perte de chemin ?", relevant: [manuel:3]}
+  - {id: M21, assistant: maintidoc, question: "Peut-on modifier le zoning pour rétablir un chemin perdu ?", relevant: [manuel:3, manuel:2]}
+  - {id: M22, assistant: maintidoc, question: "Quel niveau de RAID protège le groupe de disques ?", relevant: [manuel:4, manuel:2]}
+  - {id: M23, assistant: maintidoc, question: "Que faire quand un disque passe en pré-alerte ?", relevant: [manuel:4, manuel:5]}
+  - {id: M24, assistant: maintidoc, question: "La LED d'un disque suffit-elle à identifier le risque ?", relevant: [manuel:4]}
+  - {id: M25, assistant: maintidoc, question: "Quels symptômes peut présenter un volume LUN ?", relevant: [manuel:4]}
+  - {id: M26, assistant: maintidoc, question: "Que vérifier quand un contrôleur est dégradé ?", relevant: [manuel:4]}
+  - {id: M27, assistant: maintidoc, question: "Quelle alarme signale un volume indisponible ?", relevant: [manuel:5]}
+  - {id: M28, assistant: maintidoc, question: "Que signifie le code AL-00 ?", relevant: [manuel:5]}
+  - {id: M29, assistant: maintidoc, question: "Que signifie l'alarme AL-02 ?", relevant: [manuel:5, manuel:4]}
+  - {id: M30, assistant: maintidoc, question: "Que doit demander l'assistant devant la photo d'un voyant allumé ?", relevant: [manuel:5]}
+  - {id: M31, assistant: maintidoc, question: "Que faut-il enregistrer en premier quand une alerte arrive ?", relevant: [manuel:6]}
+  - {id: M32, assistant: maintidoc, question: "Dans quels cas faut-il arrêter le diagnostic automatisé et escalader ?", relevant: [manuel:6]}
+  - {id: M33, assistant: maintidoc, question: "L'assistant peut-il lancer une reconfiguration de la baie ?", relevant: [manuel:6]}
+  - {id: M34, assistant: maintidoc, question: "Quelle figure décrit le circuit de traitement d'une alerte ?", relevant: [manuel:6, manuel:9]}
+  - {id: M35, assistant: maintidoc, question: "Quand le volume VOL-DB a-t-il atteint 88 % de capacité ?", relevant: [manuel:7]}
+  - {id: M36, assistant: maintidoc, question: "Quel incident a touché la fabric A ?", relevant: [manuel:7]}
+  - {id: M37, assistant: maintidoc, question: "Que s'est-il passé sur le contrôleur B en octobre ?", relevant: [manuel:7]}
+  - {id: M38, assistant: maintidoc, question: "Quelles preuves accompagnent le ticket exemple ?", relevant: [manuel:7]}
+  - {id: M39, assistant: maintidoc, question: "Quel statut porte le ticket exemple ?", relevant: [manuel:7]}
+  - {id: M40, assistant: maintidoc, question: "Quelle référence désigne le tableau des codes d'alarme ?", relevant: [manuel:9, manuel:5]}
+  - {id: M41, assistant: maintidoc, question: "Comment faut-il indexer les tableaux du manuel ?", relevant: [manuel:9]}
+  - {id: M42, assistant: maintidoc, question: "Les alarmes du manuel correspondent-elles à un modèle constructeur réel ?", relevant: [manuel:9, manuel:5, manuel:1]}
+  - {id: M43, assistant: maintidoc, question: "Quelle est la révision du manuel SAN-MAN-001 ?", relevant: [manuel:1]}
+  - {id: M44, assistant: maintidoc, question: "Que montre la figure FIG-03 ?", relevant: [manuel:4, manuel:9]}
+  - {id: M45, assistant: maintidoc, question: "Quelle procédure traite la pré-alerte d'un disque ?", relevant: [manuel:4, manuel:9]}
+
+  - {id: S01, assistant: safedoc, question: "Quelles sont les responsabilités d'un opérateur ?", relevant: [reglement:1]}
+  - {id: S02, assistant: safedoc, question: "Qui valide les déclarations d'incident ?", relevant: [reglement:1, reglement:3]}
+  - {id: S03, assistant: safedoc, question: "Un opérateur peut-il faire une intervention de maintenance ?", relevant: [reglement:1]}
+  - {id: S04, assistant: safedoc, question: "Quels EPI faut-il porter en zone de production ?", relevant: [reglement:2]}
+  - {id: S05, assistant: safedoc, question: "À partir de quel niveau sonore la protection auditive est-elle obligatoire ?", relevant: [reglement:2]}
+  - {id: S06, assistant: safedoc, question: "Quels EPI faut-il en zone de stockage des produits chimiques ?", relevant: [reglement:2]}
+  - {id: S07, assistant: safedoc, question: "Quel masque porter pour transvaser des solvants ?", relevant: [reglement:2]}
+  - {id: S08, assistant: safedoc, question: "Quels gants pour une intervention électrique ?", relevant: [reglement:2]}
+  - {id: S09, assistant: safedoc, question: "Faut-il un EPI dans les bureaux ?", relevant: [reglement:2]}
+  - {id: S10, assistant: safedoc, question: "Que faire d'un produit sans étiquette ?", relevant: [reglement:2]}
+  - {id: S11, assistant: safedoc, question: "Où les produits chimiques doivent-ils être stockés sur le site ?", relevant: [reglement:2]}
+  - {id: S12, assistant: safedoc, question: "Quelle quantité de produit peut rester à un poste de travail ?", relevant: [reglement:2]}
+  - {id: S13, assistant: safedoc, question: "Avec quels produits ne faut-il jamais stocker l'eau de Javel ?", relevant: [reglement:2]}
+  - {id: S14, assistant: safedoc, question: "Pourquoi ne pas stocker un acide avec de l'hypochlorite de sodium ?", relevant: [reglement:2]}
+  - {id: S15, assistant: safedoc, question: "Que faire en cas de doute sur la compatibilité de deux produits ?", relevant: [reglement:2]}
+  - {id: S16, assistant: safedoc, question: "Quelles sont les étapes de la consignation avant une intervention ?", relevant: [reglement:3]}
+  - {id: S17, assistant: safedoc, question: "Quand peut-on déconsigner un équipement ?", relevant: [reglement:3]}
+  - {id: S18, assistant: safedoc, question: "Que faire en cas de projection de produit dans les yeux ?", relevant: [reglement:3, acetone:3]}
+  - {id: S19, assistant: safedoc, question: "Que faire en cas de déversement de produit chimique ?", relevant: [reglement:3]}
+  - {id: S20, assistant: safedoc, question: "Que faire en cas de départ de feu ?", relevant: [reglement:3]}
+  - {id: S21, assistant: safedoc, question: "Qui prévenir en cas de malaise d'un collègue ?", relevant: [reglement:3]}
+  - {id: S22, assistant: safedoc, question: "Dans quel délai faut-il déclarer un incident ?", relevant: [reglement:3]}
+  - {id: S23, assistant: safedoc, question: "Que doit contenir une déclaration d'incident ?", relevant: [reglement:3]}
+  - {id: S24, assistant: safedoc, question: "Quel est le délai de traitement d'un incident de gravité 2 ?", relevant: [reglement:3]}
+  - {id: S25, assistant: safedoc, question: "Quel niveau de gravité pour un dégagement de gaz toxique ?", relevant: [reglement:3]}
+  - {id: S26, assistant: safedoc, question: "Que reçoit une entreprise extérieure avant de commencer ?", relevant: [reglement:4]}
+  - {id: S27, assistant: safedoc, question: "Faut-il un permis pour souder sur le site ?", relevant: [reglement:4]}
+  - {id: S28, assistant: safedoc, question: "À partir de quelle hauteur faut-il un équipement contre les chutes ?", relevant: [reglement:4]}
+  - {id: S29, assistant: safedoc, question: "Quelles sanctions en cas d'absence d'EPI ?", relevant: [reglement:4]}
+  - {id: S30, assistant: safedoc, question: "Où se trouvent les extincteurs et la douche de sécurité ?", relevant: [reglement:1]}
+
+  - {id: S31, assistant: safedoc, question: "Quel est le numéro CAS de l'acétone ?", relevant: [acetone:1, acetone:2]}
+  - {id: S32, assistant: safedoc, question: "Quelles sont les mentions de danger de l'acétone ?", relevant: [acetone:2]}
+  - {id: S33, assistant: safedoc, question: "Quels pictogrammes figurent sur l'étiquette de l'acétone ?", relevant: [acetone:2]}
+  - {id: S34, assistant: safedoc, question: "Que signifie la phrase EUH066 ?", relevant: [acetone:2]}
+  - {id: S35, assistant: safedoc, question: "Que faire après ingestion d'acétone ?", relevant: [acetone:3]}
+  - {id: S36, assistant: safedoc, question: "Que faire si une personne a inhalé des vapeurs d'acétone ?", relevant: [acetone:3, acetone:2]}
+  - {id: S37, assistant: safedoc, question: "Quels moyens d'extinction utiliser sur un feu d'acétone ?", relevant: [acetone:3]}
+  - {id: S38, assistant: safedoc, question: "Peut-on éteindre un feu d'acétone avec un fort jet d'eau ?", relevant: [acetone:3]}
+  - {id: S39, assistant: safedoc, question: "Comment nettoyer un déversement d'acétone ?", relevant: [acetone:3]}
+  - {id: S40, assistant: safedoc, question: "Comment stocker l'acétone en sécurité ?", relevant: [acetone:4]}
+  - {id: S41, assistant: safedoc, question: "À quelle température stocker l'acétone ?", relevant: [acetone:4]}
+  - {id: S42, assistant: safedoc, question: "Quelle est la valeur limite d'exposition professionnelle sur 8 heures de l'acétone ?", relevant: [acetone:4]}
+  - {id: S43, assistant: safedoc, question: "Quels gants utiliser pour manipuler l'acétone ?", relevant: [acetone:6]}
+  - {id: S44, assistant: safedoc, question: "Quelle protection individuelle pour manipuler l'acétone ?", relevant: [acetone:6]}
+  - {id: S45, assistant: safedoc, question: "Quel est le point d'éclair de l'acétone ?", relevant: [acetone:7, acetone:12]}
+  - {id: S46, assistant: safedoc, question: "Quelles sont les limites d'explosivité de l'acétone ?", relevant: [acetone:8]}
+  - {id: S47, assistant: safedoc, question: "Quelles matières sont incompatibles avec l'acétone ?", relevant: [acetone:8, acetone:4]}
+  - {id: S48, assistant: safedoc, question: "Quelle est la DL50 orale de l'acétone chez le rat ?", relevant: [acetone:8]}
+  - {id: S49, assistant: safedoc, question: "L'acétone est-elle biodégradable ?", relevant: [acetone:9]}
+  - {id: S50, assistant: safedoc, question: "Quel est le numéro ONU de l'acétone pour le transport ?", relevant: [acetone:10, acetone:11]}
+  - {id: S51, assistant: safedoc, question: "Comment éliminer les déchets d'acétone ?", relevant: [acetone:10]}
+  - {id: S52, assistant: safedoc, question: "Quelle est la température d'auto-inflammation de l'acétone ?", relevant: [acetone:7]}
+  - {id: S53, assistant: safedoc, question: "Quels sont les symptômes d'une exposition à l'acétone ?", relevant: [acetone:3]}
+
+  - {id: S54, assistant: safedoc, question: "Quel est le numéro CAS de l'hypochlorite de sodium ?", relevant: [javel:1]}
+  - {id: S55, assistant: safedoc, question: "Quelles sont les mentions de danger de l'hypochlorite de sodium ?", relevant: [javel:1, javel:2]}
+  - {id: S56, assistant: safedoc, question: "Que faire si de l'eau de Javel entre en contact avec les yeux ?", relevant: [javel:3, javel:2, reglement:3]}
+  - {id: S57, assistant: safedoc, question: "Que faire après ingestion d'eau de Javel ?", relevant: [javel:3]}
+  - {id: S58, assistant: safedoc, question: "Quels moyens d'extinction pour un incendie avec de l'hypochlorite de sodium ?", relevant: [javel:4]}
+  - {id: S59, assistant: safedoc, question: "Comment réagir à un déversement d'hypochlorite de sodium ?", relevant: [javel:4]}
+  - {id: S60, assistant: safedoc, question: "Comment stocker l'hypochlorite de sodium ?", relevant: [javel:5, javel:4]}
+  - {id: S61, assistant: safedoc, question: "Quels gants porter pour manipuler l'eau de Javel ?", relevant: [javel:6]}
+  - {id: S62, assistant: safedoc, question: "Quelles sont les propriétés physiques de la solution d'hypochlorite ?", relevant: [javel:6, javel:7]}
+  - {id: S63, assistant: safedoc, question: "Quels produits de décomposition dangereux peut libérer l'hypochlorite de sodium ?", relevant: [javel:8]}
+  - {id: S64, assistant: safedoc, question: "Quel est le numéro ONU de l'hypochlorite en solution ?", relevant: [javel:10]}
+  - {id: S65, assistant: safedoc, question: "L'hypochlorite de sodium est-il dangereux pour le milieu aquatique ?", relevant: [javel:1, javel:2]}
+  - {id: S66, assistant: safedoc, question: "Quelle est la classe de transport de l'hypochlorite de sodium ?", relevant: [javel:10]}
+  - {id: S67, assistant: safedoc, question: "Quelle est la composition de la solution d'hypochlorite de sodium ?", relevant: [javel:2]}
+  - {id: S68, assistant: safedoc, question: "À quoi sert l'hypochlorite de sodium selon sa fiche ?", relevant: [javel:1]}
+
+  - {id: S69, assistant: safedoc, question: "Quel pictogramme signifie « je flambe » ?", relevant: [pictogrammes:2]}
+  - {id: S70, assistant: safedoc, question: "Que signifie le pictogramme « je ronge » ?", relevant: [pictogrammes:2]}
+  - {id: S71, assistant: safedoc, question: "Tous les dangers sont-ils symbolisés par un pictogramme ?", relevant: [pictogrammes:1]}
+  - {id: S72, assistant: safedoc, question: "Quel pictogramme signale un produit qui peut provoquer le cancer ?", relevant: [pictogrammes:2]}
+  - {id: S73, assistant: safedoc, question: "Que signifie le pictogramme « je pollue » ?", relevant: [pictogrammes:2]}
+  - {id: S74, assistant: safedoc, question: "Que veut dire le pictogramme « je suis sous pression » ?", relevant: [pictogrammes:2]}
+
+  - {id: S75, assistant: safedoc, question: "Comment ventiler une armoire de stockage de produits chimiques ?", relevant: [stocker:1]}
+  - {id: S76, assistant: safedoc, question: "Peut-on stocker un produit sans sa fiche de données de sécurité ?", relevant: [stocker:2, labo:6]}
+  - {id: S77, assistant: safedoc, question: "Comment stocker les produits inflammables ?", relevant: [stocker:2]}
+  - {id: S78, assistant: safedoc, question: "Faut-il tenir à jour un état du stock ?", relevant: [stocker:2, labo:6]}
+  - {id: S79, assistant: safedoc, question: "En quels matériaux doivent être les rayonnages de stockage ?", relevant: [stocker:1, labo:12]}
+
+  - {id: S80, assistant: safedoc, question: "Quels sont les principaux risques du stockage de produits chimiques au laboratoire ?", relevant: [labo:4, labo:5]}
+  - {id: S81, assistant: safedoc, question: "Quels produits craignent l'humidité au stockage ?", relevant: [labo:5]}
+  - {id: S82, assistant: safedoc, question: "Qui doit avoir accès au local de stockage central ?", relevant: [labo:6]}
+  - {id: S83, assistant: safedoc, question: "Quelle règle de déstockage appliquer aux produits ?", relevant: [labo:6]}
+  - {id: S84, assistant: safedoc, question: "Comment stocker les produits explosibles ?", relevant: [labo:7]}
+  - {id: S85, assistant: safedoc, question: "Comment séparer les produits incompatibles au laboratoire ?", relevant: [labo:9]}
+  - {id: S86, assistant: safedoc, question: "Des produits incompatibles peuvent-ils partager un bac de rétention ?", relevant: [labo:9]}
+  - {id: S87, assistant: safedoc, question: "Quel type de stockage préférer entre local central, armoire et paillasse ?", relevant: [labo:10]}
+  - {id: S88, assistant: safedoc, question: "Quels moyens de lutte contre l'incendie prévoir dans un local de stockage ?", relevant: [labo:11]}
+  - {id: S89, assistant: safedoc, question: "Où placer les fûts et les bidons sur les rayonnages ?", relevant: [labo:12]}
+  - {id: S90, assistant: safedoc, question: "Peut-on stocker des produits sous une sorbonne ?", relevant: [labo:13]}
+  - {id: S91, assistant: safedoc, question: "Peut-on réchauffer des aliments dans une étuve de laboratoire ?", relevant: [labo:14]}
+  - {id: S92, assistant: safedoc, question: "Comment stocker les bouteilles de gaz à l'extérieur ?", relevant: [labo:14, labo:15]}
+  - {id: S93, assistant: safedoc, question: "Quelle formation pour le personnel chargé du stockage ?", relevant: [labo:16]}
+  - {id: S94, assistant: safedoc, question: "Comment stocker les produits auto-échauffants ?", relevant: [labo:8]}
+  - {id: S95, assistant: safedoc, question: "Comment stocker les produits qui réagissent au contact de l'eau ?", relevant: [labo:8]}

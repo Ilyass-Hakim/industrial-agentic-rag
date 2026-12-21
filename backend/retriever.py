@@ -62,18 +62,22 @@ def photo_matches(photo: bytes, assistant: str, limit: int) -> list[dict]:
     return [{**point.payload, "score": point.score} for point in response.points]
 
 
+def rerank(question: str, found: list[dict]) -> list[dict]:
+    """The passages ordered by the cross-encoder, which reads each one with the question, with its score."""
+    scores = reranker().predict([(question, hit["content"]) for hit in found], batch_size=16) if found else []
+    return sorted(
+        ({**hit, "score": float(score)} for hit, score in zip(found, scores)),
+        key=lambda hit: hit["score"], reverse=True,
+    )
+
+
 def search(question: str, assistant: str, k: int = config.TOP_K, photo: bytes | None = None) -> list[dict]:
     """The k passages that best answer a question, best first, with their relevance score.
 
     Passages the cross-encoder finds irrelevant are left out; when none is relevant,
     the three best are still returned so that the model can say it does not know.
     """
-    found = candidates(question, assistant)
-    scores = reranker().predict([(question, hit["content"]) for hit in found], batch_size=16) if found else []
-    ranked = sorted(
-        ({**hit, "score": float(score)} for hit, score in zip(found, scores)),
-        key=lambda hit: hit["score"], reverse=True,
-    )
+    ranked = rerank(question, candidates(question, assistant))
     hits = [hit for hit in ranked if hit["score"] >= config.MIN_RELEVANCE][:k] or ranked[:3]
 
     if photo:

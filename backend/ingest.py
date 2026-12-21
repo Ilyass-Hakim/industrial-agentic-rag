@@ -9,6 +9,8 @@ For every page, the pipeline:
      pictures, the image itself (CLIP).
 Answers of the vision-language model are kept in data/, so unchanged pages and
 pictures are not described again.
+Sections named in config.EXCLUDED_SECTIONS, such as the evaluation questions of a manual,
+are left out: their text, tables and pictures are skipped and the model never sees them.
 
 Usage: python ingest.py [safedoc] [maintidoc]
 """
@@ -257,15 +259,28 @@ def drawn_curves(page: pymupdf.Page) -> int:
     return sum(any(item[0] == "c" for item in path["items"]) for path in page.get_drawings())
 
 
+def excluded_area(page: pymupdf.Page) -> pymupdf.Rect | None:
+    """The part of a page from an excluded section heading down, such as the evaluation questions of a manual.
+
+    An excluded section is taken to run to the end of its page.
+    """
+    tops = [rect.y0 for phrase in config.EXCLUDED_SECTIONS for rect in page.search_for(phrase)]
+    return pymupdf.Rect(0, min(tops) - 2, page.rect.width, page.rect.height) if tops else None
+
+
 def page_records(
     doc: pymupdf.Document, page: pymupdf.Page, source: str, vision: VisionModel,
     count_tokens: TokenCounter, seen_images: set[int], keep: set[str], describe_all: bool,
 ) -> list[dict]:
     """Every passage of one page: text sections, description, tables and pictures."""
     number = page.number + 1
-    tables = page.find_tables().tables
-    units = page_units(page_lines(page, [pymupdf.Rect(table.bbox) for table in tables]))
-    pictures = new_pictures(page, seen_images)
+    excluded = excluded_area(page)
+    tables = [table for table in page.find_tables().tables
+              if not (excluded and pymupdf.Rect(table.bbox).intersects(excluded))]
+    skip = [pymupdf.Rect(table.bbox) for table in tables] + ([excluded] if excluded else [])
+    units = page_units(page_lines(page, skip))
+    pictures = [xref for xref in new_pictures(page, seen_images)
+                if not (excluded and any(rect.intersects(excluded) for rect in page.get_image_rects(xref)))]
     words = sum(len(unit["text"].split()) for unit in units)
     described = (
         describe_all or bool(pictures) or words < config.MIN_TEXT_WORDS
@@ -278,7 +293,8 @@ def page_records(
     fallback = next((unit["text"] for unit in units if unit.get("level") == 1), f"page {number}")
     title, description = fallback, []
     if described:
-        picture = page.get_pixmap(dpi=config.PAGE_DPI).tobytes("png")
+        clip = pymupdf.Rect(0, 0, page.rect.width, excluded.y0) if excluded else None
+        picture = page.get_pixmap(dpi=config.PAGE_DPI, clip=clip).tobytes("png")
         title, description = split_description(vision.ask(PAGE_PROMPT.format(text=text), picture), fallback)
         for line in description:
             line["text"] = sentence_case(line["text"], keep)
