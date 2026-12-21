@@ -9,7 +9,8 @@ returned by the search are reduced to a ranking of pages, each page taking the r
     nDCG@5    quality of that order, the main page counting 2 and the other relevant pages 1
     MRR@10    inverse rank of the first relevant page among the first ten
 The search is measured twice: the hybrid fusion alone (BGE-M3, BM25 and CLIP fused with RRF), then with the
-cross-encoder that reorders its candidates. Results are written to evaluation/results/.
+cross-encoder that reorders its candidates. Results are written to evaluation/results/ and logged to MLflow
+(experiment smartplant-retrieval) with the models used.
 """
 
 import argparse
@@ -25,7 +26,9 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "backend"))
 
+import config
 import retriever
+import tracking
 
 VARIANTS = ("fusion", "rerank")
 METRICS = ("recall@5", "ndcg@5", "mrr@10")
@@ -102,6 +105,21 @@ def main() -> None:
     output.write_text(json.dumps({"summary": summary, "results": results}, ensure_ascii=False, indent=2),
                       encoding="utf-8")
     print(f"Details: {output}")
+
+    mlflow = tracking.start("smartplant-retrieval")
+    if mlflow:
+        with mlflow.start_run(run_name=f"retrieval {datetime.now():%Y-%m-%d %H:%M}"):
+            mlflow.log_params({
+                "questions": len(questions), "assistants": args.only or "all", "text_model": config.TEXT_MODEL,
+                "reranker": config.RERANK_MODEL, "clip_text_model": config.CLIP_TEXT_MODEL, "rrf_k": config.RRF_K,
+                "excluded_sections": ", ".join(config.EXCLUDED_SECTIONS),
+            })
+            mlflow.log_metrics({
+                f"{assistant}/{variant}/{metric.replace('@', '_at_')}": values[variant][metric]
+                for assistant, values in summary.items() for variant in VARIANTS for metric in METRICS
+            })
+            mlflow.log_artifact(str(output))
+        print("Logged to MLflow, experiment smartplant-retrieval.")
 
 
 if __name__ == "__main__":

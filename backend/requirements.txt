@@ -32,3 +32,6 @@ streamlit>=1.40
 
 # Authentication
 pyjwt[crypto]>=2.8
+
+# Experiment tracking and request traces
+mlflow>=3.0

@@ -32,6 +32,7 @@ import config
 import plant_tools
 import security
 import system_prompts
+import tracking
 from answers import IDENTIFIER, answer, build_context, group_sources, to_citation
 from retriever import search
 from schemas import ChatResponse, Citation, IncidentDraft, TicketDraft
@@ -191,7 +192,11 @@ def tool_excerpt(name: str, arguments: dict, result: dict, alarm_code: str | Non
 
 def gather(state: AgentState) -> dict:
     assistant, question = state["assistant"], state["question"]
-    hits = search(search_query(question, state["understanding"]), assistant, photo=state.get("photo"))
+    query = search_query(question, state["understanding"])
+    with tracking.span("search", "RETRIEVER", query=query, assistant=assistant) as current:
+        hits = search(query, assistant, photo=state.get("photo"))
+        if current:
+            current.set_outputs([f"{hit['document']}, p. {hit['page']}" for hit in hits])
     results, notes = [], list(state["notes"])
     model_calls, tool_calls, searches = state["model_calls"], state["tool_calls"], 0
     try:
@@ -315,13 +320,10 @@ def done_or(next_step: str):
 
 def build():
     graph = StateGraph(AgentState)
-    graph.add_node("check_access", check_access)
-    graph.add_node("understand", understand)
-    graph.add_node("gather", gather)
-    graph.add_node("compose", compose)
-    graph.add_node("draft", draft)
+    for name, function in (("check_access", check_access), ("understand", understand), ("gather", gather),
+                           ("compose", compose), ("draft", draft), ("execute", execute)):
+        graph.add_node(name, tracking.step(name, function))
     graph.add_node("await_approval", await_approval)
-    graph.add_node("execute", execute)
     graph.add_edge(START, "check_access")
     graph.add_conditional_edges("check_access", done_or("understand"), ["understand", END])
     graph.add_conditional_edges("understand", done_or("gather"), ["gather", END])
@@ -344,13 +346,22 @@ def thread(request_id: str) -> dict:
     return {"configurable": {"thread_id": request_id}}
 
 
+def traced_response(current, state: dict) -> ChatResponse:
+    response = ChatResponse(**state["response"])
+    if current:
+        current.set_outputs(response.model_dump(include={"status", "answer", "citations", "proposed_action"}))
+    return response
+
+
 def run(question: str, assistant: str, user: dict, photo: bytes | None = None) -> ChatResponse:
     request_id = uuid.uuid4().hex
-    state = workflow.invoke(
-        {"request_id": request_id, "user": user, "question": question, "assistant": assistant, "photo": photo},
-        thread(request_id),
-    )
-    return ChatResponse(**state["response"])
+    with tracking.span("request", "AGENT", question=question, assistant=assistant, role=user["role"],
+                       photo=photo is not None, request_id=request_id) as current:
+        state = workflow.invoke(
+            {"request_id": request_id, "user": user, "question": question, "assistant": assistant, "photo": photo},
+            thread(request_id),
+        )
+        return traced_response(current, state)
 
 
 def decide(approval_id: str, approved: bool, user: dict) -> ChatResponse:
@@ -365,5 +376,6 @@ def decide(approval_id: str, approved: bool, user: dict) -> ChatResponse:
     if user["id"] != snapshot.values["user"]["id"] and user["role"] not in config.APPROVER_ROLES[tool]:
         raise PermissionError(tool)
     decision = {"approved": approved, "user": user["email"] or user["id"]}
-    state = workflow.invoke(Command(resume=decision), thread(approval_id))
-    return ChatResponse(**state["response"])
+    with tracking.span("decision", "AGENT", approval_id=approval_id, tool=tool, approved=approved) as current:
+        state = workflow.invoke(Command(resume=decision), thread(approval_id))
+        return traced_response(current, state)

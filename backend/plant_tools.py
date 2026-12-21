@@ -9,6 +9,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 import config
+import tracking
 
 
 async def _with_client(action):
@@ -33,7 +34,19 @@ def specs(names: tuple[str, ...]) -> list[dict]:
 
 
 def call(name: str, arguments: dict) -> dict:
-    """The result of one tool call, or {"error": message} when the tool refused or failed."""
+    """The result of one tool call, or {"error": message} when the tool refused or failed.
+
+    The call is traced when tracing is on, without the approval token.
+    """
+    shown = {key: value for key, value in arguments.items() if key != "approval_token"}
+    with tracking.span(name, "TOOL", **shown) as current:
+        result = _call(name, arguments)
+        if current:
+            current.set_outputs(result)
+        return result
+
+
+def _call(name: str, arguments: dict) -> dict:
     async def action(client):
         result = await client.call_tool(name, arguments)
         text = "\n".join(part.text for part in result.content if getattr(part, "text", None))

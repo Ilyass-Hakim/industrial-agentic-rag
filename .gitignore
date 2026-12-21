@@ -9,6 +9,7 @@ venv/
 backend/data/
 mcp_server/data/
 evaluation/results/
+mlruns/
 
 # ---- Editors / OS ----
 .vscode/

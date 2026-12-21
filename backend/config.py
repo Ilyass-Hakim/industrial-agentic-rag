@@ -11,6 +11,8 @@ DATA_DIR = BASE_DIR / "data"
 IMAGES_DIR = DATA_DIR / "images"
 VISION_CACHE = DATA_DIR / "vision_cache.json"
 PROMPTS_DIR = BASE_DIR / "prompts"
+MLFLOW_DIR = BASE_DIR.parent / "mlruns"
+MLFLOW_TRACING = os.getenv("MLFLOW_TRACING", "").lower() in ("1", "true", "yes")
 
 ASSISTANTS = ("safedoc", "maintidoc")
 DESCRIBE_EVERY_PAGE = {"maintidoc"}

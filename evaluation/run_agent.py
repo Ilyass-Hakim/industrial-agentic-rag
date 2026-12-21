@@ -7,12 +7,14 @@ The API needs the Supabase access token of a technician (--token or SMARTPLANT_T
 AUTH_DISABLED=true. Each scenario checks the status, the cited sources and words that the answer must or must
 not contain. A scenario with "decide" then approves or rejects the proposed action and checks the result under
 "after"; approved scenarios create real records in the MCP database (mcp_server/data/plant.db).
-The full answers and timings are written to evaluation/results/.
+The full answers and timings are written to evaluation/results/ and logged to MLflow (experiment
+smartplant-agent) with the prompt versions that answered.
 """
 
 import argparse
 import json
 import os
+import sys
 import time
 import unicodedata
 import urllib.parse
@@ -23,6 +25,10 @@ from pathlib import Path
 import yaml
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "backend"))
+
+import tracking
+
 HEADERS: dict[str, str] = {}
 
 
@@ -133,6 +139,19 @@ def main() -> None:
                       encoding="utf-8")
     print(f"\n{summary['passed']}/{summary['total']} passed, mean {summary['mean_seconds']} s, "
           f"max {summary['max_seconds']} s -> {output}")
+
+    mlflow = tracking.start("smartplant-agent")
+    if mlflow:
+        with mlflow.start_run(run_name=f"agent {datetime.now():%Y-%m-%d %H:%M}"):
+            versions = sorted({result["prompt_version"] for result in results if result["prompt_version"]})
+            mlflow.log_params({"url": args.url, "scenarios": len(results), "only": args.only or "all",
+                               "prompt_versions": ", ".join(versions)})
+            mlflow.log_metrics({
+                "passed": summary["passed"], "pass_rate": summary["passed"] / max(summary["total"], 1),
+                **{key: summary[key] for key in ("mean_seconds", "max_seconds") if summary[key] is not None},
+            })
+            mlflow.log_artifact(str(output))
+        print("Logged to MLflow, experiment smartplant-agent.")
 
 
 if __name__ == "__main__":
