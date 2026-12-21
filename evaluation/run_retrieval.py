@@ -9,8 +9,9 @@ returned by the search are reduced to a ranking of pages, each page taking the r
     nDCG@5    quality of that order, the main page counting 2 and the other relevant pages 1
     MRR@10    inverse rank of the first relevant page among the first ten
 The search is measured twice: the hybrid fusion alone (BGE-M3, BM25 and CLIP fused with RRF), then with the
-cross-encoder that reorders its candidates. Results are written to evaluation/results/ and logged to MLflow
-(experiment smartplant-retrieval) with the models used.
+cross-encoder that reorders its candidates. RERANK_MODEL selects the cross-encoder, for instance the fine-tuned
+one of training/, and RETRIEVAL_DEVICE=cuda runs the models on the GPU. Results are written to
+evaluation/results/ and logged to MLflow (experiment smartplant-retrieval) with the models used.
 """
 
 import argparse
@@ -29,6 +30,7 @@ sys.path.insert(0, str(HERE.parent / "backend"))
 import config
 import retriever
 import tracking
+from embeddings import DEVICE
 
 VARIANTS = ("fusion", "rerank")
 METRICS = ("recall@5", "ndcg@5", "mrr@10")
@@ -108,10 +110,11 @@ def main() -> None:
 
     mlflow = tracking.start("smartplant-retrieval")
     if mlflow:
-        with mlflow.start_run(run_name=f"retrieval {datetime.now():%Y-%m-%d %H:%M}"):
+        with mlflow.start_run(run_name=f"retrieval {Path(config.RERANK_MODEL).name} {datetime.now():%Y-%m-%d %H:%M}"):
             mlflow.log_params({
                 "questions": len(questions), "assistants": args.only or "all", "text_model": config.TEXT_MODEL,
                 "reranker": config.RERANK_MODEL, "clip_text_model": config.CLIP_TEXT_MODEL, "rrf_k": config.RRF_K,
+                "device": DEVICE,
                 "excluded_sections": ", ".join(config.EXCLUDED_SECTIONS),
             })
             mlflow.log_metrics({

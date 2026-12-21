@@ -9,6 +9,9 @@ venv/
 backend/data/
 mcp_server/data/
 evaluation/results/
+training/data/
+training/models/
+training/checkpoints/
 mlruns/
 
 # ---- Editors / OS ----

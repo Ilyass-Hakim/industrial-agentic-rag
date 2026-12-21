@@ -1,0 +1,2 @@
+# Fine-tuning of the reranker, on top of backend/requirements.txt
+sentence-transformers[train]>=6.0
