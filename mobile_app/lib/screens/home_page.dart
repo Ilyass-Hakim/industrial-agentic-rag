@@ -5,6 +5,7 @@ import '../navigation.dart';
 import '../services/chat_history.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/field_tools.dart';
 import '../widgets/robot_cell.dart';
 import 'history_page.dart';
 
@@ -47,6 +48,9 @@ class HomePage extends StatelessWidget {
                       );
                     },
                   ),
+                  const SizedBox(height: 30),
+                  const SectionHeader(title: 'Sur le terrain'),
+                  const FieldTools(),
                   const SizedBox(height: 30),
                   LayoutBuilder(
                     builder: (context, constraints) {

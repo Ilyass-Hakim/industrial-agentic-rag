@@ -6,6 +6,7 @@ import 'app.dart';
 import 'services/app_settings.dart';
 import 'services/auth_service.dart';
 import 'services/chat_history.dart';
+import 'services/equipment_registry.dart';
 import 'services/supabase_config.dart';
 
 Future<void> main() async {
@@ -20,5 +21,6 @@ Future<void> main() async {
   );
   authService.start();
   await chatHistory.load();
+  await equipmentRegistry.load();
   runApp(const SmartPlantApp());
 }

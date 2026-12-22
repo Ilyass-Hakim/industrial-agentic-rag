@@ -69,7 +69,11 @@
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>NSCameraUsageDescription</key>
-		<string>Pour prendre votre photo de profil.</string>
+		<string>Pour prendre votre photo de profil ou photographier un équipement.</string>
+		<key>NSLocationWhenInUseUsageDescription</key>
+		<string>Pour vous situer sur la carte et indiquer le lieu d'un incident.</string>
+		<key>NSBluetoothAlwaysUsageDescription</key>
+		<string>Pour reconnaître les équipements à proximité.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Pour choisir votre photo de profil ou joindre une image à une question.</string>
 		<key>NSMicrophoneUsageDescription</key>

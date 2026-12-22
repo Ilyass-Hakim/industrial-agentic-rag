@@ -8,10 +8,18 @@ import '../data/assistants.dart';
 import '../navigation.dart';
 import '../services/chat_api.dart';
 import '../services/chat_history.dart';
+import '../services/device_location.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/retrieval_steps.dart';
+import 'bluetooth_page.dart';
+import 'camera_page.dart';
 import 'history_page.dart';
+import 'nfc_page.dart';
+import 'picture_page.dart';
+
+/// The device tool that a new conversation opens with.
+enum ChatStart { voice, photo, position }
 
 /// A conversation with one assistant. Shown as its section of the sidebar,
 /// or opened on its own from the history or the home screen.
@@ -21,6 +29,8 @@ class ChatPage extends StatefulWidget {
     required this.assistant,
     this.conversationId,
     this.initialQuestion,
+    this.draft,
+    this.start,
     this.embedded = false,
   });
 
@@ -31,6 +41,12 @@ class ChatPage extends StatefulWidget {
 
   /// Starts a new conversation with this question.
   final String? initialQuestion;
+
+  /// Text written in the question field, for the user to complete.
+  final String? draft;
+
+  /// Opens the microphone, the camera or the GPS right away.
+  final ChatStart? start;
 
   /// True inside the sidebar layout, where there is no back button.
   final bool embedded;
@@ -48,6 +64,7 @@ class _ChatPageState extends State<ChatPage> {
   Uint8List? _photoBytes;
   bool _waiting = false;
   bool _listening = false;
+  bool _locating = false;
 
   /// The approval id of the action being approved or rejected.
   String? _deciding;
@@ -61,11 +78,22 @@ class _ChatPageState extends State<ChatPage> {
     final id = widget.conversationId;
     _conversation = (id == null ? null : chatHistory.find(id)) ?? chatHistory.create(widget.assistant);
     final question = widget.initialQuestion;
+    _input.text = widget.draft ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (question != null) {
         _send(question);
       } else {
         _scrollToBottom();
+      }
+      switch (widget.start) {
+        case ChatStart.voice:
+          _toggleListening();
+        case ChatStart.photo:
+          _addPhoto();
+        case ChatStart.position:
+          _addPosition();
+        case null:
+          break;
       }
     });
   }
@@ -88,15 +116,81 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> _pickPhoto() async {
-    final photo = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1280);
-    if (photo == null) return;
-    final bytes = await photo.readAsBytes();
+  void _tell(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Adds a photo to the question, from the camera or the gallery.
+  Future<void> _addPhoto() async {
+    final picker = ImagePicker();
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (kIsWeb || picker.supportsImageSource(ImageSource.camera))
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Prendre une photo'),
+                onTap: () => Navigator.pop(sheet, ImageSource.camera),
+              ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choisir dans la galerie'),
+              onTap: () => Navigator.pop(sheet, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final XFile? photo;
+    final Uint8List bytes;
+    try {
+      photo = kIsWeb && source == ImageSource.camera
+          ? await openPage<XFile>(context, const CameraPage())
+          : await picker.pickImage(source: source, maxWidth: 1280);
+      if (photo == null) return;
+      bytes = await photo.readAsBytes();
+    } catch (error) {
+      debugPrint('Photo failed: $error');
+      if (mounted) _tell("Impossible d'ajouter la photo. Vérifiez l'accès à la caméra ou à la galerie.");
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _photo = photo;
       _photoBytes = bytes;
     });
+  }
+
+  void _addText(String addition) {
+    final text = [_input.text.trim(), addition].where((part) => part.isNotEmpty).join(' ');
+    _input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
+  /// Writes the GPS position in the question. An empty SafeDoc question becomes an incident report to complete.
+  Future<void> _addPosition() async {
+    if (_locating) return;
+    setState(() => _locating = true);
+    try {
+      final position = await currentPosition();
+      if (!mounted) return;
+      final coordinates = formatCoordinates(position.latitude, position.longitude);
+      final report = _input.text.trim().isEmpty && widget.assistant == Assistant.safedoc;
+      _addText(report ? 'Déclare un incident à la position GPS $coordinates : ' : '(position GPS $coordinates)');
+    } on LocationException catch (error) {
+      if (mounted) _tell(error.message);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  /// Writes in the question the equipment recognized by its NFC tag or its Bluetooth signal.
+  Future<void> _addEquipment(Widget page) async {
+    final equipment = await openPage<String>(context, page);
+    if (equipment != null && mounted) _addText('Équipement $equipment : ');
   }
 
   void _removePhoto() => setState(() {
@@ -245,6 +339,7 @@ class _ChatPageState extends State<ChatPage> {
             _header(),
             Expanded(child: _messages.isEmpty ? _welcome() : _conversationView()),
             if (_photoBytes != null) _photoPreview(),
+            _deviceTools(),
             _composer(),
           ],
         ),
@@ -467,35 +562,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           ),
         ],
-        for (final picture in pictures)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: ClipRect(
-              child: Stack(
-                children: [
-                  Image.network(
-                    ChatApi.imageUrl(picture.imageUrl!),
-                    height: 170,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-                  ),
-                  Positioned(
-                    left: 8,
-                    bottom: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      color: AppPalette.yellow,
-                      child: Text(
-                        picture.label,
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppPalette.onYellow),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        for (final picture in pictures) _DocumentPicture(picture.label, ChatApi.imageUrl(picture.imageUrl!)),
         if (citations.isNotEmpty) ...[
           const SizedBox(height: 10),
           Wrap(
@@ -533,6 +600,38 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
+  /// The position, and for MaintiDoc the equipment recognized by NFC or Bluetooth.
+  Widget _deviceTools() {
+    final tools = [
+      (
+        _locating ? Icons.gps_not_fixed : Icons.my_location,
+        _locating ? 'Localisation…' : 'Ma position',
+        _addPosition,
+      ),
+      if (widget.assistant == Assistant.maintidoc) ...[
+        (Icons.nfc_rounded, 'NFC', () => _addEquipment(const NfcPage(picking: true))),
+        (Icons.bluetooth, 'Bluetooth', () => _addEquipment(const BluetoothPage(picking: true))),
+      ],
+    ];
+    return SizedBox(
+      width: double.infinity,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+        child: Row(
+          children: [
+            for (final (icon, label, action) in tools)
+              TextButton.icon(
+                onPressed: _waiting ? null : action,
+                icon: Icon(icon, size: 18),
+                label: Text(label),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _composer() {
     final c = context.colors;
     return SafeArea(
@@ -556,7 +655,7 @@ class _ChatPageState extends State<ChatPage> {
                       tooltip: 'Joindre une photo',
                       icon: const Icon(Icons.photo_camera_outlined),
                       color: c.muted,
-                      onPressed: _waiting ? null : _pickPhoto,
+                      onPressed: _waiting ? null : _addPhoto,
                     ),
                     Expanded(
                       child: TextField(
@@ -670,6 +769,50 @@ class _ApprovalCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A picture of a cited page, shown whole with its source below. A tap opens it on the whole screen.
+class _DocumentPicture extends StatelessWidget {
+  const _DocumentPicture(this.label, this.url);
+
+  final String label;
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: InkWell(
+        onTap: () => openPage<void>(context, PicturePage(url: url, label: label)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              constraints: const BoxConstraints(maxHeight: 460),
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: c.line)),
+              child: Image.network(
+                url,
+                width: double.infinity,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : const SizedBox(height: 170),
+                errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Icon(Icons.zoom_in_rounded, size: 18, color: c.muted),
+                const SizedBox(width: 5),
+                Expanded(child: Text('$label, agrandir', style: TextStyle(fontSize: 13, color: c.muted))),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

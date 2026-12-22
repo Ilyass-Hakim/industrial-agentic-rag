@@ -7,9 +7,12 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import 'account_page.dart';
+import 'bluetooth_page.dart';
 import 'chat_page.dart';
 import 'history_page.dart';
 import 'home_page.dart';
+import 'map_page.dart';
+import 'nfc_page.dart';
 import 'settings_page.dart';
 
 /// The signed-in app: a black sidebar and four sections that keep their state
@@ -43,7 +46,7 @@ class _HomeShellState extends State<HomeShell> {
 
   void _open(Widget page) {
     _scaffold.currentState?.closeDrawer();
-    openPage(context, page);
+    openPage<void>(context, page);
   }
 
   @override
@@ -163,6 +166,13 @@ class _Sidebar extends StatelessWidget {
                       padding: EdgeInsets.symmetric(horizontal: 6, vertical: 12),
                       child: ColoredBox(color: Color(0xFF333333), child: SizedBox(height: 1)),
                     ),
+                    _SidebarItem(icon: Icons.map_outlined, label: 'Carte', onTap: () => onOpen(const MapPage())),
+                    _SidebarItem(
+                      icon: Icons.bluetooth,
+                      label: 'Bluetooth',
+                      onTap: () => onOpen(const BluetoothPage()),
+                    ),
+                    _SidebarItem(icon: Icons.nfc_rounded, label: 'NFC', onTap: () => onOpen(const NfcPage())),
                     _SidebarItem(
                       icon: Icons.history_rounded,
                       label: 'Historique',
