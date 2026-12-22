@@ -29,6 +29,9 @@ APPROVAL_TTL_SECONDS = 600
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 AUTH_DISABLED = os.getenv("AUTH_DISABLED", "").lower() in ("1", "true", "yes")
 LOCAL_ROLE = os.getenv("LOCAL_ROLE", "technician")
+RATE_LIMIT = int(os.getenv("RATE_LIMIT", "20"))
+PHOTO_MAX_BYTES = 8 * 1024 * 1024
+PHOTO_MAX_SIDE = 2048
 
 TEXT_MODEL = os.getenv("TEXT_MODEL", "BAAI/bge-m3")
 TEXT_DIM = 1024
